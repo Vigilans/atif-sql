@@ -64,7 +64,7 @@ On a pipe the envelope is the last line on stderr, in this shape:
 | A session directory exists under `sessions/` but no view returns its rows | Torn artifact set: the dir has no `meta.json`, so the meta gate excludes it from every reader | Grep the WARNING; `meta.json` is written last and completes the set | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:567-571`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:691-692` |
 | `atif-sql status` and `SELECT count(*) FROM sessions` disagree | `status` counts directories with no meta check; on the per-session path the view applies the meta gate and the session id boundary, and skips a dir with no readable trajectory | Run the count with `--no-lake`: the difference is the number of excluded dirs, and each one logs a WARNING | `packages/atif-cli/src/atif_cli/app.py:1313-1317`, `packages/atif-duck/src/atif_duck/infrastructure/registry.py:748` |
 | `materialize` prints all zeroes and reads as an idle, complete corpus | Every session was unreadable; an unreadable session lands in no other counter | Read the `unreadable` field, not just `materialized` | `packages/atif-cli/src/atif_cli/app.py:785`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:252-260` |
-| `materialize` exits 78, kind `suspicious_scan` | The scan found zero sessions over a non-empty corpus while every source directory listed, almost always a wrong `source_root` | Compare the `source_root` line in `atif-sql status` against where the transcripts actually are; nothing was marked | `packages/atif-cli/src/atif_cli/app.py:1024-1038`, raise at `packages/atif-corpus/src/atif_corpus/application/materialize.py:1658-1664` |
+| `materialize` exits 78, kind `suspicious_scan` | The scan found zero sessions over a non-empty corpus while every source directory listed, almost always a wrong `source_root` | Compare the `source_root` line in `atif-sql status` against where the transcripts actually are; nothing was marked | `packages/atif-cli/src/atif_cli/app.py:1024-1038`, raise at `packages/atif-corpus/src/atif_corpus/application/materialize.py:1669-1675` |
 | A changed session never materializes | Quiescence: the newest source mtime is younger than `quiesce_seconds` (default 300) | `atif-sql status` reports it under `live`; `--force` overrides staleness but never quiescence | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:89`, `packages/atif-corpus/src/atif_corpus/domain/sessions.py:237-238`, `packages/atif-corpus/src/atif_corpus/domain/sessions.py:239-240` |
 | A session stays `live` forever and warns about a FUTURE mtime | The writing host's clock is ahead, so the age is negative and never meets the threshold | Fix the clock on the host writing the transcript | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:112-118` |
 | `materialize` re-converts every quiescent session after `watermark.json` is damaged | An unreadable, wrong-shaped, or non-numeric watermark degrades to empty with a WARNING, so every session reads as stale | Grep `treating corpus as unmaterialized`; the pass writes a fresh watermark, and the cost is one full re-materialization | `packages/atif-corpus/src/atif_corpus/application/materialize.py:346-380` |
@@ -106,7 +106,7 @@ shell-side refresh log.
 | Unreadable-store fallback | stderr WARNING at VSS bind | `holds a dataset the lance extension can't open` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1731-1742` |
 | Empty-store fallback | stderr WARNING at VSS bind | `No Lance embeddings table at` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1744-1749` |
 | Unreadable-source warnings | stderr WARNING during the scan | `NOT treated as deleted`, `NOT treating it as deleted` | `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:187`, `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:289` |
-| Source-removal marking suppression | stderr WARNING | `not marking any session source-removed`, `keeping session` | `packages/atif-corpus/src/atif_corpus/application/materialize.py:1672`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1177` |
+| Source-removal marking suppression | stderr WARNING | `not marking any session source-removed`, `keeping session` | `packages/atif-corpus/src/atif_corpus/application/materialize.py:1683`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1177` |
 | Watermark degradation | stderr WARNING | `treating corpus as unmaterialized` | `packages/atif-corpus/src/atif_corpus/application/materialize.py:357`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:360`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:378` |
 | Bedrock retry narration | stderr WARNING, one per backoff | `bedrock invoke retry` (LLM, both adapters), `Retrying` … `seconds as it raised` (embeddings) | `packages/atif-models/src/atif_models/infrastructure/bedrock_common.py:76-85`, `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:94-101` |
 | Degraded-effort retry | stderr WARNING | `finish_reason=length at effort=` (openai), `stop_reason=max_tokens at effort=` (anthropic) | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:169-175`, `packages/atif-models/src/atif_models/infrastructure/anthropic_bedrock.py:205-210` |
@@ -129,7 +129,7 @@ with a warning). There is no `--verbose` and no `--log-level`, and `LOGURU_LEVEL
 has no effect: `logger.remove()` deletes the default handler that would honor
 it (`packages/atif-cli/src/atif_cli/app.py:2585-2593`). The INFO lines that
 narrate a materialize pass
-(`packages/atif-corpus/src/atif_corpus/application/materialize.py:1812-1826`) or
+(`packages/atif-corpus/src/atif_corpus/application/materialize.py:1824-1838`) or
 an embed backfill
 (`packages/atif-embed/src/atif_embed/application/embed.py:276-282`) appear only
 under `ATIF_SQL_LOG_LEVEL=INFO`, and each materialize pool worker reads the same
@@ -257,7 +257,7 @@ Cheapest first. Steps 1 through 6 are free and read-only; step 10 spends money.
   pass; an operator who genuinely emptied the source tree deletes the corpus
   directory explicitly.
   `packages/atif-corpus/src/atif_corpus/application/materialize.py:195-205`,
-  `packages/atif-corpus/src/atif_corpus/application/materialize.py:1652-1662`
+  `packages/atif-corpus/src/atif_corpus/application/materialize.py:1663-1673`
 - **Absence mistaken for deletion:** `Path.glob` swallows `PermissionError` and
   yields nothing, which would make every session under an unlistable project
   directory look deleted. Signal: a WARNING naming the directory count, and a pass
@@ -266,7 +266,7 @@ Cheapest first. Steps 1 through 6 are free and read-only; step 10 spends money.
   pass, and the affected session ids are resolved from the watermark so their
   entries are retained.
   `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:131-143`,
-  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:171-191`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1665-1674`
+  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:171-191`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1676-1685`
 - **Lane-lock inheritance through fd 9:** the refresh lane's flock is held by
   an open descriptor, not by a pid, so a descendant that inherits it keeps the
   lane locked for as long as it lives: a lane that stops doing work while

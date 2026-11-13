@@ -63,7 +63,7 @@ stateDiagram-v2
 - `empty_session_ids` isn't a failure state. A converter that raises `EmptySourceError` found a
   well-formed transcript with nothing to convert, so its watermark entries advance and
   `empty_sessions.json` records the generation it was checked under
-  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1740-1743`, `:1350-1374`). The
+  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1751-1754`, `:1350-1374`). The
   next pass counts it `up_to_date` until its source or the converter schema moves.
 - `unreadable_session_ids` is a parking state, and a session can starve in it. A transient
   stat failure clears next pass; a permanent one (a side-file left at mode 000) leaves the session
@@ -79,12 +79,12 @@ stateDiagram-v2
   is stale re-converts from its raw source archive, when it has one, and stays marked (`:1248-1285`).
   A session whose sources merely could not be read is never marked source-removed (`:1175-1181`), and
   a scan that found zero sessions over a corpus holding this pass's sessions (its agent's, on its host) raises
-  `SuspiciousEmptyScanError` instead of marking every one of them (`:1654-1664`).
-- Transition sites: `scan_sources` at `:1625`; `QuiescencePolicy` at `:1697`; `_write_session` at `:764`;
-  `MaterializationFailure` at `:1738`; `_retain_sourceless_sessions` (it keeps and marks, never deletes); `_advance_watermark` at
-  `:1777`.
+  `SuspiciousEmptyScanError` instead of marking every one of them (`:1665-1675`).
+- Transition sites: `scan_sources` at `:1636`; `QuiescencePolicy` at `:1708`; `_write_session` at `:764`;
+  `MaterializationFailure` at `:1749`; `_retain_sourceless_sessions` (it keeps and marks, never deletes); `_advance_watermark` at
+  `:1788`.
 
-Defined at: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1498`
+Defined at: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1509`
 
 ## Embed store schema version
 

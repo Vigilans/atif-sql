@@ -29,10 +29,10 @@ sequenceDiagram
 Sources, in dispatch order:
 
 - CLI materialize: `packages/atif-cli/src/atif_cli/app.py:883`; report rendered at `:1039`.
-- materialize UC: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1498`;
-  `read_watermark` at `:341` called from `:1571`, `scan_sources` called at `:1625`, `build_plan` called
-  at `:1694`, `_write_session` at `:588` called from `:764`, watermark advanced at `:1722-1725`, report
-  built at `:1792`.
+- materialize UC: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1509`;
+  `read_watermark` at `:341` called from `:1582`, `scan_sources` called at `:1636`, `build_plan` called
+  at `:1705`, `_write_session` at `:588` called from `:764`, watermark advanced at `:1733-1736`, report
+  built at `:1804`.
 - scanner: `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:224`.
 - build_plan: `packages/atif-corpus/src/atif_corpus/domain/sessions.py:188`.
 - RealConverter: `packages/atif-cli/src/atif_cli/converter_adapter.py:82`, calling
