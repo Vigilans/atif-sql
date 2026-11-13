@@ -17,6 +17,7 @@ import os
 import tempfile
 import time
 import typing
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, override
@@ -617,11 +618,19 @@ class TestMaterialize:
     ) -> None:
         class FailsOnOne(RealConverter):
             @override
-            def convert(self, session_jsonl: Path, *, archive_dir: Path | None = None) -> Any:
+            def convert(
+                self,
+                session_jsonl: Path,
+                *,
+                source_files: Sequence[Path] = (),
+                archive_dir: Path | None = None,
+            ) -> Any:
                 if _CODEX_SESSION_ID in session_jsonl.name:
                     message = "the adapter refused this session"
                     raise RuntimeError(message)
-                return super().convert(session_jsonl, archive_dir=archive_dir)
+                return super().convert(
+                    session_jsonl, source_files=source_files, archive_dir=archive_dir
+                )
 
         monkeypatch.setattr(corpus_module, "RealConverter", FailsOnOne)
         without_reference(monkeypatch)
@@ -642,8 +651,16 @@ class TestMaterialize:
     ) -> None:
         class Rewrites(RealConverter):
             @override
-            def convert(self, session_jsonl: Path, *, archive_dir: Path | None = None) -> Any:
-                output = super().convert(session_jsonl, archive_dir=archive_dir)
+            def convert(
+                self,
+                session_jsonl: Path,
+                *,
+                source_files: Sequence[Path] = (),
+                archive_dir: Path | None = None,
+            ) -> Any:
+                output = super().convert(
+                    session_jsonl, source_files=source_files, archive_dir=archive_dir
+                )
                 output.trajectory_dict["notes"] = "changed on the way into the corpus"
                 return output
 

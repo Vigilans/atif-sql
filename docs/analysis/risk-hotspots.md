@@ -135,7 +135,7 @@ session id, and `k` as parameters and formats only the width `len(query_vector)`
 fragments into `_SEARCH_SQL` (`:2354`, `:2371-2378`). It sets no complexity ratchet: `search` takes
 seven parameters and the widest command, `analyze`, takes 13, while `max-args = 19` sits at
 `atif_corpus.application.materialize.materialize`
-(`packages/atif-corpus/src/atif_corpus/application/materialize.py:1481`). Its uncovered units
+(`packages/atif-corpus/src/atif_corpus/application/materialize.py:1501`). Its uncovered units
 concentrate in the commands that reach outward: `analyze`
 (`packages/atif-cli/src/atif_cli/app.py:1730-1850`), `convert` (`:695-777`), and `status`
 (`:1216-1385`), with a few in `search` (`:2147-2327`) and `main` (`:2562-2595`). `analyze` always

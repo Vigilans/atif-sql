@@ -29,22 +29,22 @@ sequenceDiagram
 Sources, in dispatch order:
 
 - CLI materialize: `packages/atif-cli/src/atif_cli/app.py:883`; report rendered at `:1047`.
-- materialize UC: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1481`;
-  `read_watermark` at `:426` called from `:1604`, `scan_sources` called at `:1606`, `build_plan` called
-  at `:1680`, `_write_session` at `:614` called from `:779`, watermark advanced at `:1760-1763`, report
-  built at `:1775`.
+- materialize UC: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1501`;
+  `read_watermark` at `:426` called from `:1624`, `scan_sources` called at `:1626`, `build_plan` called
+  at `:1700`, `_write_session` at `:626` called from `:799`, watermark advanced at `:1780-1783`, report
+  built at `:1795`.
 - scanner: `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:216`.
 - build_plan: `packages/atif-corpus/src/atif_corpus/domain/sessions.py:170`.
-- RealConverter: `packages/atif-cli/src/atif_cli/converter_adapter.py:80`, calling
+- RealConverter: `packages/atif-cli/src/atif_cli/converter_adapter.py:82`, calling
   `packages/atif-converter/src/atif_converter/application/convert_and_audit.py:220`.
 - converter: our ported Claude Code converter,
   `packages/atif-converter/src/atif_converter/domain/claude_code_conversion.py:1009`, reached from the
-  seam at `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:134`; the ATIF
-  data classes and the validator the seam checks with (`:81`) are harbor's, vendored under
+  seam at `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:133`; the ATIF
+  data classes and the validator the seam checks with (`:78`) are harbor's, vendored under
   `atif_converter.domain.atif`.
 - corpus artifacts: path arithmetic in
   `packages/atif-corpus/src/atif_corpus/domain/layout.py:65`; the artifacts written and the
-  directory swapped at `packages/atif-corpus/src/atif_corpus/application/materialize.py:693-735`
+  directory swapped at `packages/atif-corpus/src/atif_corpus/application/materialize.py:713-755`
   through `write_json_atomic` (`packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:73`),
   its zstd siblings (`:143`, `:160`), and `replace_dir_atomic` (`:166`).
 

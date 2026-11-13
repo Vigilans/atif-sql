@@ -20,6 +20,8 @@ import zstandard
 from loguru import logger
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from atif_converter.domain.atif import Trajectory
 
 from atif_converter.domain.blobs import Blob
@@ -93,7 +95,12 @@ def validate_trajectory(trajectory: dict[str, Any]) -> tuple[str, ...]:
     return () if ok else tuple(str(e) for e in validator.errors)
 
 
-def read_session(session_jsonl: Path, *, allow_compressed: bool = False) -> LoadedSession:
+def read_session(
+    session_jsonl: Path,
+    extra_files: Sequence[Path] = (),
+    *,
+    allow_compressed: bool = False,
+) -> LoadedSession:
     """Read one session's files once, fingerprinted and parsed in the same pass.
 
     The reader half of the seam: :func:`convert_loaded_session` converts what
@@ -103,6 +110,9 @@ def read_session(session_jsonl: Path, *, allow_compressed: bool = False) -> Load
     here, as it was when the converter did its own read, so a materialize pass
     records one per-session failure and continues.
 
+    ``extra_files`` are the session's other transcripts outside the main
+    one's side dir (a Codex thread's other rollouts).
+
     Raises
     ------
         InvalidSessionInput: ``session_jsonl`` is not an existing transcript file.
@@ -110,7 +120,7 @@ def read_session(session_jsonl: Path, *, allow_compressed: bool = False) -> Load
     """
     require_transcript_file(session_jsonl, allow_compressed=allow_compressed)
     try:
-        return load_session(session_jsonl)
+        return load_session(session_jsonl, extra_files)
     except (UnicodeDecodeError, zstandard.ZstdError) as exc:
         msg = f"conversion failed for {session_jsonl}"
         raise ConversionError(msg) from exc

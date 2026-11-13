@@ -44,7 +44,7 @@ from atif_duck.infrastructure.lake import DuckLakeSessionSink
 from atif_duck.infrastructure.stored_artifacts import read_bytes, stored_artifact
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
     from atif_conformance.model import SessionSet
     from atif_converter.domain.agents import AgentSource
@@ -147,9 +147,15 @@ class DocumentConverter:
     conversion of this repository stands behind.
     """
 
-    def convert(self, session_jsonl: Path, *, archive_dir: Path | None = None) -> ConversionOutput:
+    def convert(
+        self,
+        session_jsonl: Path,
+        *,
+        source_files: Sequence[Path] = (),
+        archive_dir: Path | None = None,
+    ) -> ConversionOutput:
         """The document in ``session_jsonl`` as the artifacts of one session."""
-        del archive_dir
+        del source_files, archive_dir
         document = json.loads(session_jsonl.read_text(encoding="utf-8"))
         if not isinstance(document, dict):
             msg = f"{session_jsonl.name} does not hold one JSON object"
