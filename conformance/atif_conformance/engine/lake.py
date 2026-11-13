@@ -3,8 +3,8 @@
 """Load a temporary corpus into a DuckLake of its own, through both of the lake's writers.
 
 A real lake is written two ways: ``atif-sql lake rebuild`` loads whole
-corpora into a fresh lake, and every ``materialize`` pass after that hands
-the sessions it published to the session sink, which replaces their rows.
+corpora into a fresh lake, and the materialize sink compares the
+published metadata with the lake and replaces rows for pending sessions.
 :func:`load_lake` does both over one corpus and runs ``lake verify`` after
 each, so a row the loader mistypes, drops or doubles shows up as a
 difference between the lake and the corpus's artifacts.
@@ -18,6 +18,7 @@ extension it says so, and the checks that need a lake report ``not-run``.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -117,9 +118,15 @@ def load_lake(corpus_root: Path, agent: str, layout: LakeLayout, *, install: boo
     try:
         rebuilt = rebuild_lake(layout, [corpus])
         differences = _differences("the rebuild", verify_lake(layout, [corpus]))
-        DuckLakeSessionSink(layout).sync_sessions(
-            corpus_root=corpus_root, agent=agent, session_ids=session_ids
-        )
+        # Give each temporary session a new source revision so the sink must replace it.
+        for session_id in session_ids:
+            meta = corpus_root / "sessions" / session_id / "meta.json"
+            revision = json.loads(meta.read_text(encoding="utf-8"))
+            revision["source_mtime_ns"] += 1
+            meta.write_text(json.dumps(revision), encoding="utf-8")
+        written = DuckLakeSessionSink(layout).sync_corpus(corpus_root=corpus_root, agent=agent)
+        if written != len(session_ids):
+            differences.append(f"the sink replaced {written} of {len(session_ids)} sessions")
         differences += _differences("the sink's replace", verify_lake(layout, [corpus]))
     except Exception as exc:  # noqa: BLE001 - a writer that raised on a document is the finding
         return LakeLoad(layout, error=raised(exc))
@@ -129,8 +136,8 @@ def load_lake(corpus_root: Path, agent: str, layout: LakeLayout, *, install: boo
         facts=(
             (
                 f"the rebuild loaded {len(session_ids)} session(s) into {rebuilt.data_files} "
-                "data file(s), and the materialize sink then replaced the rows of all "
-                f"{len(session_ids)}"
+                "data file(s), and the materialize sink then replaced the rows of "
+                f"{written}"
             ),
         ),
     )
