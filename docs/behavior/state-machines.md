@@ -21,7 +21,7 @@ directory exists, and what its `meta.json` (or the empty-session record) says ab
 and the source. The classification is the `if / elif / else` at
 `packages/atif-corpus/src/atif_corpus/domain/sessions.py:237-242`, and the outcome states are the
 counters and id tuples of `MaterializationReport`
-(`packages/atif-corpus/src/atif_corpus/application/materialize.py:222-289`).
+(`packages/atif-corpus/src/atif_corpus/application/materialize.py:213-280`).
 
 ```mermaid
 stateDiagram-v2
@@ -55,36 +55,36 @@ stateDiagram-v2
 - `failures --> to_materialize` is the retry, and it works only because `_advance_watermark` retains
   the failed session's entries. Staleness is "recorded set differs from scanned set", so the retained
   entry *is* the retry signal; dropping it would classify the session `up_to_date` forever
-  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1328-1335`).
+  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1318-1325`).
 - `up_to_date --> to_materialize: _unmaterialized_session_ids` is the crash-recovery edge. It is
   reachable exactly one way: a pass killed inside the directory swap, after the previous generation
   was renamed aside and before the new one landed. The watermark records source mtimes only and cannot
-  express a missing artifact directory, so the directory check is what force-replans it (`:1029-1035`).
+  express a missing artifact directory, so the directory check is what force-replans it (`:1017-1023`).
 - `empty_session_ids` isn't a failure state. A converter that raises `EmptySourceError` found a
   well-formed transcript with nothing to convert, so its watermark entries advance and
   `empty_sessions.json` records the generation it was checked under
-  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1746-1749`, `:1364-1388`). The
+  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1747-1750`, `:1364-1388`). The
   next pass counts it `up_to_date` until its source or the converter schema moves.
 - `unreadable_session_ids` is a parking state, and a session can starve in it. A transient
   stat failure clears next pass; a permanent one (a side-file left at mode 000) leaves the session
   never materialized, never `up_to_date`, never `skipped_live`, and deliberately never marked source-removed, which
-  is why the report carries the ids at all (`:255-263`).
+  is why the report carries the ids at all (`:246-254`).
 - No state here deletes a session. `removed_session_ids` lists the sessions whose source vanished this
   pass: `_retain_sourceless_sessions` keeps the corpus session directory and rewrites its `meta.json`
   once with `source_present: false` and `source_removed_at`
-  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1259-1264`), because the agent expires
+  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1247-1252`), because the agent expires
   old transcripts and the corpus holds the only copy left (`:46-49`). Later passes count the session in
   `retained_count`. `_advance_watermark` drops its entries, so a source that comes back reads as stale
-  and converts again from the live file (`:1337-1340`). A retained session whose recorded generation
-  is stale re-converts from its raw source archive, when it has one, and stays marked (`:1274-1311`).
-  A session whose sources merely could not be read is never marked source-removed (`:1206-1212`), and
-  a scan that found zero sessions over a non-empty corpus raises `SuspiciousEmptyScanError` instead of
-  marking every session (`:1665-1671`).
-- Transition sites: `scan_sources` at `:1626`; `QuiescencePolicy` at `:1703`; `_write_session` at `:799`;
-  `MaterializationFailure` at `:1744`; `_retain_sourceless_sessions` (it keeps and marks, never deletes); `_advance_watermark` at
-  `:1782`.
+  and converts again from the live file (`:1327-1330`). A retained session whose recorded generation
+  is stale re-converts from its raw source archive, when it has one, and stays marked (`:1262-1299`).
+  A session whose sources merely could not be read is never marked source-removed (`:1190-1196`), and
+  a scan that found zero sessions over a corpus holding this agent's sessions raises
+  `SuspiciousEmptyScanError` instead of marking every one of them (`:1661-1671`).
+- Transition sites: `scan_sources` at `:1632`; `QuiescencePolicy` at `:1704`; `_write_session` at `:787`;
+  `MaterializationFailure` at `:1745`; `_retain_sourceless_sessions` (it keeps and marks, never deletes); `_advance_watermark` at
+  `:1783`.
 
-Defined at: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1501`
+Defined at: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1508`
 
 ## Embed store schema version
 

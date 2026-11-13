@@ -326,7 +326,7 @@ The console-script entry point behind the `atif-sql` command; it replaces loguru
 with WARNING-and-up (`ATIF_SQL_LOG_LEVEL` widens it) so routine reads keep stderr quiet, then hands
 off to the cyclopts app and turns a cyclopts usage error into exit `64`.
 
-`packages/atif-cli/src/atif_cli/app.py:2562-2595`
+`packages/atif-cli/src/atif_cli/app.py:2547-2580`
 
 ### materialize
 
@@ -362,7 +362,7 @@ atif-converter.
 `converter` into each worker; `worker_setup` is the composition root's per-process hook (atif-cli
 uses it to install its stderr log sink). The default `1` is the inline path.
 
-`packages/atif-corpus/src/atif_corpus/application/materialize.py:1501-1830`
+`packages/atif-corpus/src/atif_corpus/application/materialize.py:1506-1830`
 
 ### MaterializationReport
 
@@ -375,7 +375,7 @@ What one materialization pass did, for logs and the CLI status line. `convert_se
 per-session sum and `workers` the pool size the pass used, so with several workers
 `convert_seconds` can exceed `total_seconds`, the wall clock.
 
-`packages/atif-corpus/src/atif_corpus/application/materialize.py:221-319`
+`packages/atif-corpus/src/atif_corpus/application/materialize.py:212-310`
 
 ### message_prompt
 
