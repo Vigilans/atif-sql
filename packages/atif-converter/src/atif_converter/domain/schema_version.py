@@ -108,12 +108,18 @@ History:
   step on those bills input at the standard rate. No Claude rate changes and no id
   is removed. Upstream dropped ``max_tokens`` from every entry and added 12-hour
   cache-write rates to nine OpenAI ids; the arithmetic here reads neither.
+* 13 — a Codex session is every rollout of its thread
+  (:mod:`atif_converter.domain.codex_threads`): its first rollout and its
+  continuation segments, read plain or ``.jsonl.zst``. Steps on a branch the
+  thread left carry ``extra.reverted``. A Codex session event's ``uuid`` is
+  its edge's, also where the edge ids fell back from a repeated id, and a
+  repeated line-form edge id is qualified by its file.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-CONVERTER_SCHEMA_VERSION: Final = 12
+CONVERTER_SCHEMA_VERSION: Final = 13
 
 __all__ = ["CONVERTER_SCHEMA_VERSION"]
