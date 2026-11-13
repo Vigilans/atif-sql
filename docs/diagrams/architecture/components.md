@@ -66,16 +66,16 @@ in `ModelRegistry`: `spec_for` is a method of `LlmSettings`, and `classify_struc
 method.
 `AtifCliApp`'s entries each carry an `@app.command` decorator on the line
 above; `app` is the `cyclopts.App` at `packages/atif-cli/src/atif_cli/app.py:90`
-and `main` at `packages/atif-cli/src/atif_cli/app.py:2542` is the `atif-sql`
+and `main` at `packages/atif-cli/src/atif_cli/app.py:2547` is the `atif-sql`
 console script declared at `pyproject.toml:74`.
 
 | Class | Workspace member | Method entry | Declared at |
 | --- | --- | --- | --- |
 | `AtifCliApp` | atif-cli | `materialize` | `packages/atif-cli/src/atif_cli/app.py:878` |
 | `AtifCliApp` | atif-cli | `query` | `packages/atif-cli/src/atif_cli/app.py:1374` |
-| `AtifCliApp` | atif-cli | `analyze` | `packages/atif-cli/src/atif_cli/app.py:1710` |
-| `AtifCliApp` | atif-cli | `embed` | `packages/atif-cli/src/atif_cli/app.py:1897` |
-| `AtifCliApp` | atif-cli | `search` | `packages/atif-cli/src/atif_cli/app.py:2127` |
+| `AtifCliApp` | atif-cli | `analyze` | `packages/atif-cli/src/atif_cli/app.py:1715` |
+| `AtifCliApp` | atif-cli | `embed` | `packages/atif-cli/src/atif_cli/app.py:1902` |
+| `AtifCliApp` | atif-cli | `search` | `packages/atif-cli/src/atif_cli/app.py:2132` |
 | `AtifConverter` | atif-converter | `convert_and_audit` | `packages/atif-converter/src/atif_converter/application/convert_and_audit.py:220` |
 | `AtifConverter` | atif-converter | `convert_session` | `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:165` |
 | `AtifConverter` | atif-converter | `enrich_trajectory` | `packages/atif-converter/src/atif_converter/domain/enrichment.py:198` |
@@ -133,9 +133,9 @@ root. Those edges are the whole of its outbound surface: an unanchored grep for
 | --- | --- | --- | --- |
 | `AtifCliApp -> AtifConverter` | converts | `packages/atif-cli/src/atif_cli/app.py:727` | `packages/atif-cli/src/atif_cli/app.py:741` |
 | `AtifCliApp -> CorpusMaterializer` | materializes | `packages/atif-cli/src/atif_cli/app.py:945` | `packages/atif-cli/src/atif_cli/app.py:972` |
-| `AtifCliApp -> DuckRegistry` | registers | `packages/atif-cli/src/atif_cli/app.py:1532`, `packages/atif-cli/src/atif_cli/app.py:2196-2200` | `packages/atif-cli/src/atif_cli/app.py:1559`, `packages/atif-cli/src/atif_cli/app.py:2230` |
-| `AtifCliApp -> AnalyticsPipelines` | dispatches | `packages/atif-cli/src/atif_cli/app.py:1790` | `packages/atif-cli/src/atif_cli/app.py:1811` |
-| `AtifCliApp -> EmbedBackfill` | embeds | `packages/atif-cli/src/atif_cli/app.py:2002` | `packages/atif-cli/src/atif_cli/app.py:2036` |
+| `AtifCliApp -> DuckRegistry` | registers | `packages/atif-cli/src/atif_cli/app.py:1532`, `packages/atif-cli/src/atif_cli/app.py:2201-2205` | `packages/atif-cli/src/atif_cli/app.py:1559`, `packages/atif-cli/src/atif_cli/app.py:2235` |
+| `AtifCliApp -> AnalyticsPipelines` | dispatches | `packages/atif-cli/src/atif_cli/app.py:1795` | `packages/atif-cli/src/atif_cli/app.py:1816` |
+| `AtifCliApp -> EmbedBackfill` | embeds | `packages/atif-cli/src/atif_cli/app.py:2007` | `packages/atif-cli/src/atif_cli/app.py:2041` |
 | `AnalyticsPipelines -> ModelRegistry` | resolves | `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:52` | `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:55`, `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:58` |
 
 ### Relationships the import contracts forbid
