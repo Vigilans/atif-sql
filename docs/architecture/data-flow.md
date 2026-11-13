@@ -193,7 +193,7 @@ sequenceDiagram
    other commands share, and stamps explicit `--max-sessions` / `--max-cost-usd` ceilings over the
    env defaults so a crontab line carries its spend cap visibly (`packages/atif-cli/src/atif_cli/app.py:1802-1807`).
 2. The command opens the lake's session source when the lake holds the corpus
-   (`packages/atif-cli/src/atif_cli/app.py:1809`, `packages/atif-cli/src/atif_cli/lake_sessions.py:111`),
+   (`packages/atif-cli/src/atif_cli/app.py:1809`, `packages/atif-cli/src/atif_cli/lake_sessions.py:112`),
    and the pipeline runner builds one shared `CorpusReader` over it (or over the file source)
    for every stage and loops the LLM stages (classify, conflicts, friction, perceived, and narrate and review on request); the
    `skip_*` flags subtract stages (`packages/atif-analytics/src/atif_analytics/application/analyze.py:74`).
