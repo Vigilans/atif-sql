@@ -14,7 +14,7 @@ declaration with no consumer**: a name in an `__all__` that nothing imports.
 **Technique, and what it cannot see.** No code index covers this repo (there is no `.codegraph/`, no LSP index, no AST
 symbol graph), and no dead-code analyzer is wired into the project: `grep -n
 "vulture|dead|unused|deptry|knip"` over `pyproject.toml` and `mise.toml` returns
-only unrelated hits, ty's `unused-ignore-comment` rule at `pyproject.toml:480`
+only unrelated hits, ty's `unused-ignore-comment` rule at `pyproject.toml:483`
 and a comment about it on line 465. The
 finding set is therefore derived, in these passes:
 
@@ -92,8 +92,8 @@ Enforced gates are why the list is short rather than thin. ruff runs
 commented-out code, with two carve-outs: `pyproject.toml:289`
 (`"**/__init__.py" = ["F401", "E402"]`), and the vendored harbor tree, which
 ruff doesn't lint at all (`pyproject.toml:190`). pyright runs
-`typeCheckingMode = "strict"` (`pyproject.toml:717`) over every `src/` and
-`tests/` tree plus `scripts` and `fuzz` (`pyproject.toml:718-738`) at zero errors, which enforces
+`typeCheckingMode = "strict"` (`pyproject.toml:720`) over every `src/` and
+`tests/` tree plus `scripts` and `fuzz` (`pyproject.toml:721-741`) at zero errors, which enforces
 `reportUnusedFunction` / `reportUnusedClass` / `reportUnusedVariable` for every
 `_`-prefixed definition unused inside its own file. Neither gate can see a
 *public* symbol that no other module imports, and that gap is exactly what the
@@ -163,7 +163,7 @@ intra-module use site is named after the table.
 | `REPORTED_COST_SOURCE_KEY` | `packages/atif-converter/src/atif_converter/domain/session_events.py:339` | 2026-09-27 |
 | `REPORTED_UNKNOWN_MODEL_COST_KEY` | `packages/atif-converter/src/atif_converter/domain/session_events.py:340` | 2026-09-27 |
 | `REPORTED_COST_SOURCE_COST_STATE` | `packages/atif-converter/src/atif_converter/domain/session_events.py:342` | 2026-09-27 |
-| `read_codex_rollout` | `packages/atif-converter/src/atif_converter/infrastructure/codex_converter.py:39` | 2026-09-11 |
+| `read_codex_rollout` | `packages/atif-converter/src/atif_converter/infrastructure/codex_converter.py:43` | 2026-09-11 |
 | `ARCHIVE_ZSTD_LEVEL` | `packages/atif-converter/src/atif_converter/infrastructure/source_archive.py:49` | 2026-09-27 |
 | `ArchivedSourceFile` | `packages/atif-converter/src/atif_converter/infrastructure/source_archive.py:63` | 2026-09-27 |
 | `Compressed` | `packages/atif-corpus/src/atif_corpus/infrastructure/compress_artifacts.py:57` | 2026-09-28 |
@@ -266,7 +266,7 @@ numbers follow it as plain numbers.
   `REPORTED_COST_SOURCE_COST_STATE` make up the dict entry at `:367`, and
   `REPORTED_UNKNOWN_MODEL_COST_KEY` is the key written at `:371`.
 - `read_codex_rollout` is called at
-  `packages/atif-converter/src/atif_converter/infrastructure/codex_converter.py:66`.
+  `packages/atif-converter/src/atif_converter/infrastructure/codex_converter.py:70`.
 - `ARCHIVE_ZSTD_LEVEL` sets the compressor level at
   `packages/atif-converter/src/atif_converter/infrastructure/source_archive.py:112`;
   `ArchivedSourceFile` annotates `:86` and is constructed at `:121`.
@@ -359,7 +359,7 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
   (`SourceDelta`).
 - `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:37`
   (`COMPACT_SEPARATORS`),
-  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:60`
+  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:63`
   (`WATCHED_SIDE_FILE_GLOBS`), and
   `packages/atif-corpus/src/atif_corpus/infrastructure/source_archive.py:52`
   (`ARCHIVE_CODEC`) with `:123` (`read_manifest`).

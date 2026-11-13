@@ -4,11 +4,11 @@ Risk here is a score over signals a command can produce, each countable and each
 line of source: `2 × T + 2 × E + 0.5 × W + 1 × C + 1 × H + U/10`. `T` counts defects a type
 checker located in the file; `E` and `W` count `error`- and `warn`-severity scanner findings from
 the scanner report tier (`mise.toml:675`); `C` counts complexity ratchets the ruff config
-sets at a function living in this file (`pyproject.toml:333-356`); `H` counts distinct unguarded
+sets at a function living in this file (`pyproject.toml:336-359`); `H` counts distinct unguarded
 concurrency or IO windows, where a window whose own docstring names its recovery does not count;
 and `U` is uncovered units (missed lines plus missed branches) under the branch-coverage config
-at `pyproject.toml:655`. Combined line-and-branch coverage is measured against the `fail_under = 89` floor at
-`pyproject.toml:681`, so `U/10` puts a
+at `pyproject.toml:658`. Combined line-and-branch coverage is measured against the `fail_under = 89` floor at
+`pyproject.toml:684`, so `U/10` puts a
 file's share of the remaining uncovered units on the same scale as one located defect.
 
 Churn is rejected as a signal. One author wrote 88 of the 93 commits (the other five are three
@@ -28,7 +28,7 @@ workspace-wide is `LOW` severity, so `E` and `W` never discriminate either, and 
 it's the one input here that a reading of the code, git, and the linters can't re-derive.
 `packages/atif-embed/src/atif_embed/domain/ports.py` is excluded from the ranking despite reading
 as uncovered, because `exclude_also` drops a Protocol's `...` body while still measuring its `def` line
-(`pyproject.toml:682-689`); that is a measurement artifact, not a gap.
+(`pyproject.toml:685-692`); that is a measurement artifact, not a gap.
 
 | File | Trend | Open findings | Top owner | Citation |
 | --- | --- | --- | --- | --- |
@@ -160,8 +160,8 @@ lands in extra and there is nothing to join on (`:15-20`).
 
 **Findings.** No scanner findings, no IO windows (this is a pure function), and two of the
 workspace's complexity ratchets set by one function: `max-branches = 39` and
-`max-complexity = 38` are both pinned at `enrich_trajectory` (`pyproject.toml:347`, `:342`,
-`:351-356`; the function at
+`max-complexity = 38` are both pinned at `enrich_trajectory` (`pyproject.toml:350`, `:345`,
+`:354-359`; the function at
 `packages/atif-converter/src/atif_converter/domain/enrichment.py:198`). Each branch is one named
 fidelity gap, which is why the count is a ratchet rather than a target. Its uncovered units
 sit mostly inside `enrich_trajectory` (`:198-412`) and `_visible_user_text` (`:113-146`),
@@ -183,7 +183,7 @@ views bind to those literal values, so the vocabulary is a fixed contract (`:34-
 **Owners.** The sole author at 100% (all three commits touching the path).
 
 **Findings.** No scanner findings, and the `max-statements = 119` ratchet, set at `_friction_async`
-(`pyproject.toml:349`, `:344`; the function at
+(`pyproject.toml:352`, `:347`; the function at
 `packages/atif-analytics/src/atif_analytics/application/use_cases/friction.py:210`). The coverage
 gap and the complexity outlier are the same region: most of the file's uncovered units sit inside
 `_friction_async` (`:210-498`), with the rest in `detect_user_friction` (`:501-606`) and

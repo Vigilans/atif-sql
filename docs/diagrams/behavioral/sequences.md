@@ -33,14 +33,14 @@ Sources, in dispatch order:
   `read_watermark` at `:426` called from `:1604`, `scan_sources` called at `:1606`, `build_plan` called
   at `:1680`, `_write_session` at `:614` called from `:779`, watermark advanced at `:1760-1763`, report
   built at `:1775`.
-- scanner: `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:206`.
+- scanner: `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:216`.
 - build_plan: `packages/atif-corpus/src/atif_corpus/domain/sessions.py:170`.
 - RealConverter: `packages/atif-cli/src/atif_cli/converter_adapter.py:80`, calling
   `packages/atif-converter/src/atif_converter/application/convert_and_audit.py:220`.
 - converter: our ported Claude Code converter,
   `packages/atif-converter/src/atif_converter/domain/claude_code_conversion.py:1009`, reached from the
-  seam at `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:128`; the ATIF
-  data classes and the validator the seam checks with (`:76`) are harbor's, vendored under
+  seam at `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:134`; the ATIF
+  data classes and the validator the seam checks with (`:81`) are harbor's, vendored under
   `atif_converter.domain.atif`.
 - corpus artifacts: path arithmetic in
   `packages/atif-corpus/src/atif_corpus/domain/layout.py:65`; the artifacts written and the

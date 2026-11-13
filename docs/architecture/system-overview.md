@@ -82,10 +82,10 @@ views over the lake, falling back to the per-session artifacts when the lake is 
 doesn't hold the corpus (`packages/atif-duck/src/atif_duck/infrastructure/lake.py`).
 
 The direction of those edges is enforced rather than conventional. `[tool.importlinter]`
-(`pyproject.toml:576`) declares a layers contract for every member except `atif-cli` and
+(`pyproject.toml:579`) declares a layers contract for every member except `atif-cli` and
 `atif-duck`, an independence contract forbidding converter / corpus / duck / models / embed from
-importing each other (`:635`), and a forbidden contract limiting `atif-analytics` to `atif-models`
-alone among the members (`:640`). `atif-cli` is
+importing each other (`:638`), and a forbidden contract limiting `atif-analytics` to `atif-models`
+alone among the members (`:643`). `atif-cli` is
 the sole composition root, and it imports its siblings lazily inside command bodies
 (`packages/atif-cli/src/atif_cli/app.py:732`, `:1810`, `:2022`) so that `atif-sql schema` pays for
 none of the analytics or vector stack. Failures surface as typed exceptions mapped to stable
@@ -109,8 +109,8 @@ process exit codes at the CLI edge (`packages/atif-cli/src/atif_cli/errors.py:30
 | Validation | `pydantic>=2.13.2` | `packages/atif-converter/pyproject.toml:24` |
 | Logging | `loguru>=0.7.3` | `packages/atif-corpus/pyproject.toml:20` |
 | Lint and format | ruff, `select = ["ALL"]` | `pyproject.toml:211` |
-| Architecture gate | import-linter contracts | `pyproject.toml:576` |
-| Tests | pytest, `testpaths = ["packages/*/tests", "fuzz", "conformance/tests"]` | `pyproject.toml:497` |
+| Architecture gate | import-linter contracts | `pyproject.toml:579` |
+| Tests | pytest, `testpaths = ["packages/*/tests", "fuzz", "conformance/tests"]` | `pyproject.toml:500` |
 | Definition of done | `mise run check` | `mise.toml:243` |
 
 ## Module map

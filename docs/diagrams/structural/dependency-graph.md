@@ -5,12 +5,12 @@ the uv workspace members declared by `[tool.uv.workspace] members = ["packages/*
 (`pyproject.toml:110-111`); external nodes are first-order distributions taken from a member's own
 `[project.dependencies]`, never from the installed transitive closure.
 
-The internal direction is enforced rather than conventional. `pyproject.toml:576` declares
-`[tool.importlinter]` over every root package (`:577`), and `mise run lint:imports`
+The internal direction is enforced rather than conventional. `pyproject.toml:579` declares
+`[tool.importlinter]` over every root package (`:580`), and `mise run lint:imports`
 (`mise.toml:172`) is one of the gates `mise run check` depends on (`mise.toml:245-265`). Some of
-those contracts fix the shape drawn here: the `independence` contract at `pyproject.toml:634-637`
+those contracts fix the shape drawn here: the `independence` contract at `pyproject.toml:637-640`
 forbids any import edge among atif_converter, atif_corpus, atif_duck, atif_models, and atif_embed, and
-the `forbidden` contract at `:639-643` allows atif_analytics to import atif_models and nothing else
+the `forbidden` contract at `:642-646` allows atif_analytics to import atif_models and nothing else
 among the members.
 
 ```mermaid
@@ -75,12 +75,12 @@ from a file under the source member's `src/`.
 
 | edge | contract that permits it |
 | --- | --- |
-| atif-cli to atif-analytics | atif-cli is the composition root; it is in neither restrictive contract's restricted set (`pyproject.toml:637`, `:642`) |
+| atif-cli to atif-analytics | atif-cli is the composition root; it is in neither restrictive contract's restricted set (`pyproject.toml:640`, `:645`) |
 | atif-cli to atif-converter | as above; declared `packages/atif-cli/pyproject.toml:34` |
 | atif-cli to atif-corpus | as above; declared `packages/atif-cli/pyproject.toml:35` |
 | atif-cli to atif-duck | as above; declared `packages/atif-cli/pyproject.toml:36` |
 | atif-cli to atif-embed | as above; declared `packages/atif-cli/pyproject.toml:37` |
-| atif-analytics to atif-models | the `forbidden` contract's single permitted edge (`pyproject.toml:639-643`); declared `packages/atif-analytics/pyproject.toml:23` |
+| atif-analytics to atif-models | the `forbidden` contract's single permitted edge (`pyproject.toml:642-646`); declared `packages/atif-analytics/pyproject.toml:23` |
 
 Absences carry meaning too. atif-cli imports atif_models in no source file even though it composes
 everything else; it reaches the model registry through atif-analytics, and its

@@ -25,7 +25,7 @@ message, fenced in a tag pair whose id is a digest of the text, then the one-lin
 response schemas they bind against are pure domain models whose field descriptions are themselves
 part of the prompt surface (`packages/atif-analytics/src/atif_analytics/domain/models.py:3`). Who
 wrote a user step comes from `atif_analytics.domain.authorship`, a pinned twin of atif-duck's rule
-table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The analytics package depends on atif-models (`pyproject.toml:640`).
+table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The analytics package depends on atif-models (`pyproject.toml:643`).
 
 - `packages/atif-analytics/src/atif_analytics/application/prompts.py`: the task-framing
   system prompts, public constants assembled at
@@ -68,7 +68,7 @@ macros register separately, each only when its backing parquet is populated, bec
 `atif-sql analyze` run is the default state
 (`packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`). It has `domain/` and
 `infrastructure/` but no `application/`, and unlike atif-models, the other member with that shape,
-it carries no layers contract (`pyproject.toml:576`).
+it carries no layers contract (`pyproject.toml:579`).
 
 - `packages/atif-duck/src/atif_duck/infrastructure/registry.py`: the raw readers
   (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:637`), most of the core views
@@ -244,7 +244,7 @@ forbids the import (`packages/atif-corpus/src/atif_corpus/domain/agents.py:25`).
   member stats the source corpus
   (`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:5`); `SourceScan` keeps a
   genuinely absent transcript separate from a failed `stat`, so a transient error never marks a live
-  session as source-removed (`:67`).
+  session as source-removed (`:70`).
 - `packages/atif-corpus/src/atif_corpus/domain/sessions.py`: `SessionSource`
   (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:43`), `QuiescencePolicy` (`:72`),
   `MaterializationPlan` (`:119`), and `build_plan` (`:170`).
@@ -276,7 +276,7 @@ public ATIF data classes (`packages/atif-converter/src/atif_converter/domain/cla
 reached through `convert_loaded_claude_code_session`, which takes the records the use case already
 read (`packages/atif-converter/src/atif_converter/infrastructure/claude_code_converter.py:72`), and
 validated with the vendored copy of harbor's `TrajectoryValidator`
-(`packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:76`). The Codex path is
+(`packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:81`). The Codex path is
 the same shape one module over: `convert_codex_and_audit`
 (`packages/atif-converter/src/atif_converter/application/convert_codex.py:144`) over
 `convert_codex_records` (`packages/atif-converter/src/atif_converter/domain/codex_conversion.py:924`),
@@ -322,7 +322,7 @@ a dev dependency, for the identity test only.
   imports it (`packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:5-7`).
 - `packages/atif-converter/src/atif_converter/infrastructure/raw_records.py`: the one raw
   reader the census, edges emitter, and enrichment share, with `mutated_files` as the race check
-  (`packages/atif-converter/src/atif_converter/infrastructure/raw_records.py:320`, `:382`).
+  (`packages/atif-converter/src/atif_converter/infrastructure/raw_records.py:327`, `:389`).
 - `packages/atif-converter/src/atif_converter/application/convert_and_audit.py`: the use
   case (`packages/atif-converter/src/atif_converter/application/convert_and_audit.py:220`) and its
   refusal on any mid-window mutation (`:199`).
@@ -344,7 +344,7 @@ a dev dependency, for the identity test only.
 A deliberately narrow seam: a system prompt, a user prompt, and a pydantic schema in; a validated
 instance of that schema out (`packages/atif-models/src/atif_models/domain/ports.py:131`). Its only
 in-repo consumer is atif-analytics, the single edge the `forbidden` contract leaves open
-(`pyproject.toml:640`), and the registry is the only place in the workspace where a Bedrock model id
+(`pyproject.toml:643`), and the registry is the only place in the workspace where a Bedrock model id
 is written down, so a pipeline names a family and a size alias and lets `resolve` pick the id
 (`packages/atif-models/src/atif_models/domain/registry.py:6`, `:239`). Small, medium, and large resolve
 to the GPT-6 models (`gpt-6-luna`, `gpt-6.1-sol`, `gpt-6-astra`) in the openai family, the default,

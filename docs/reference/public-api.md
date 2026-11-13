@@ -10,10 +10,10 @@ actually calls.
 
 What follows documents the **internal seam**: the highest-traffic symbols that one workspace member
 imports from another. That seam is enforced rather than conventional: the root `pyproject.toml`
-declares `[tool.importlinter]` over every root package at `pyproject.toml:576-577`, with an
-`independence` contract at `pyproject.toml:634-637` forbidding atif-converter, atif-corpus, atif-duck,
+declares `[tool.importlinter]` over every root package at `pyproject.toml:579-580`, with an
+`independence` contract at `pyproject.toml:637-640` forbidding atif-converter, atif-corpus, atif-duck,
 atif-models, and atif-embed from importing each other at all, and a `forbidden` contract at
-`pyproject.toml:639-643` limiting atif-analytics to atif-models alone. Every symbol below is a real
+`pyproject.toml:642-646` limiting atif-analytics to atif-models alone. Every symbol below is a real
 declaration read at the cited line; none of them is a supported import path for code outside this
 workspace, and no compatibility promise attaches to any of them. The entries also cover the
 atif-analytics prompt builders that every LLM stage shares inside that member.
@@ -544,7 +544,7 @@ def scan_source_root(
 The sessions found under `source_root`, discarding the per-scan diagnostics that the fuller
 `scan_sources` returns.
 
-`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:302-316`
+`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:312-326`
 
 ### TrajectoryValidationError
 
