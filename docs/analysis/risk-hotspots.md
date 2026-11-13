@@ -132,17 +132,17 @@ changes.
 
 **Findings.** No `B608` site: the `search` kNN statement in `search_rows` binds the vector, the
 session id, and `k` as parameters and formats only the width `len(query_vector)` and constant
-fragments into `_SEARCH_SQL` (`:2340`, `:2357-2364`). It sets no complexity ratchet: `search` takes
+fragments into `_SEARCH_SQL` (`:2345`, `:2362-2369`). It sets no complexity ratchet: `search` takes
 seven parameters and the widest command, `analyze`, takes 13, while `max-args = 19` sits at
 `atif_corpus.application.materialize.materialize`
-(`packages/atif-corpus/src/atif_corpus/application/materialize.py:1430`). Its uncovered units
+(`packages/atif-corpus/src/atif_corpus/application/materialize.py:1447`). Its uncovered units
 concentrate in the commands that reach outward: `analyze`
-(`packages/atif-cli/src/atif_cli/app.py:1716-1836`), `convert` (`:690-772`), and `status`
-(`:1197-1366`), with a few in `search` (`:2133-2313`) and `main` (`:2548-2581`). `analyze` always
+(`packages/atif-cli/src/atif_cli/app.py:1721-1841`), `convert` (`:690-772`), and `status`
+(`:1202-1371`), with a few in `search` (`:2138-2318`) and `main` (`:2553-2586`). `analyze` always
 calls Bedrock, and `embed` and `search` do with the default Cohere provider, so the least-covered
 command body in the tree is also the one that spends money; the uncovered region inside `analyze`
 is the settings-override chain that applies the budget ceilings a crontab line depends on
-(`:1799-1813`).
+(`:1804-1818`).
 
 ### `atif_converter.domain.enrichment`
 
