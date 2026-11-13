@@ -125,8 +125,8 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI analyze: `packages/atif-cli/src/atif_cli/app.py:1715`; settings resolved at `:1798-1805`,
-  `run_analyze` called at `:1816`.
+- CLI analyze: `packages/atif-cli/src/atif_cli/app.py:1720`; settings resolved at `:1803-1810`,
+  `run_analyze` called at `:1821`.
 - run_analyze: `packages/atif-analytics/src/atif_analytics/application/analyze.py:45`; the
   `stages` list at `:117-124`, each stage invoked at `:145`.
 - CorpusReader: `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:469`,

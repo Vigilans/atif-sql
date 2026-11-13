@@ -2,16 +2,16 @@
 
 The distribution declares exactly one entry point, the console script
 `atif-sql = "atif_cli.app:main"` (`pyproject.toml:74`), and the `main` it names
-installs a WARNING-and-up loguru sink and hands control to cyclopts (`packages/atif-cli/src/atif_cli/app.py:2547`).
+installs a WARNING-and-up loguru sink and hands control to cyclopts (`packages/atif-cli/src/atif_cli/app.py:2552`).
 Every process below therefore begins as a CLI invocation; there is no HTTP, RPC, or queue surface
 to enter through.
 
 The flows below either produce the corpus or consume it: `materialize` fills
-`<corpus_root>/sessions/` (`:883`), `analyze` fills `<corpus_root>/analytics/` (`:1715`), and
+`<corpus_root>/sessions/` (`:883`), `analyze` fills `<corpus_root>/analytics/` (`:1720`), and
 `query` binds both and runs caller SQL over them (`:1379`). The other commands are subsets of
-these flows: `convert` (`:695`) is one iteration of flow 1's inner loop, `search` (`:2132`)
-re-enters flow 2's registration at `:2235` and adds one kNN statement, `embed` (`:1902`) writes the
-vector store that flow 2 and `search` read, `schema` (`:2473`) and `examples` (`:2381`) answer
+these flows: `convert` (`:695`) is one iteration of flow 1's inner loop, `search` (`:2137`)
+re-enters flow 2's registration at `:2240` and adds one kNN statement, `embed` (`:1907`) writes the
+vector store that flow 2 and `search` read, `schema` (`:2478`) and `examples` (`:2386`) answer
 from static catalog data, and `status` (`:1201`) replays materialize's plan and reads the lake's
 vitals without writing anything.
 
@@ -191,14 +191,14 @@ sequenceDiagram
 
 1. The `analyze` command loads `AnalyticsSettings`, reuses the same corpus-root resolution the
    other commands share, and stamps explicit `--max-sessions` / `--max-cost-usd` ceilings over the
-   env defaults so a crontab line carries its spend cap visibly (`packages/atif-cli/src/atif_cli/app.py:1807-1812`).
+   env defaults so a crontab line carries its spend cap visibly (`packages/atif-cli/src/atif_cli/app.py:1812-1817`).
 2. The command opens the lake's session source when the lake holds the corpus
-   (`packages/atif-cli/src/atif_cli/app.py:1814`, `packages/atif-cli/src/atif_cli/lake_sessions.py:112`),
+   (`packages/atif-cli/src/atif_cli/app.py:1819`, `packages/atif-cli/src/atif_cli/lake_sessions.py:112`),
    and the pipeline runner builds one shared `CorpusReader` over it (or over the file source)
    for every stage and loops the LLM stages (classify, conflicts, friction, perceived, and narrate and review on request); the
    `skip_*` flags subtract stages (`packages/atif-analytics/src/atif_analytics/application/analyze.py:74`).
 3. On the lake, a session whose lake rows match its current `meta.json` is read with batched
-   statements over the step-level tables (`packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:74`),
+   statements over the step-level tables (`packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:75`),
    reading ahead in the newest-first walk order, and every other session from its files. Without
    a lake, rows are read with stdlib `json` over `<corpus_root>/sessions/<id>/trajectory.json.zst` (or the plain file on an old-layout session);
    atif-analytics declares no DuckDB dependency, and the `forbidden` import contract puts atif-duck

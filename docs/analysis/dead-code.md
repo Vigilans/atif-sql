@@ -176,16 +176,16 @@ intra-module use site is named after the table.
 | `INFO_COLUMNAR_SCHEMA` | `packages/atif-duck/src/atif_duck/domain/lake.py:116` | 2026-09-28 |
 | `LAKE_INFO_COLUMNS` | `packages/atif-duck/src/atif_duck/domain/lake.py:122` | 2026-09-28 |
 | `CORPORA_COLUMNS` | `packages/atif-duck/src/atif_duck/domain/lake.py:123` | 2026-09-28 |
-| `DUCKLAKE_EXTENSION` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:114` | 2026-09-28 |
-| `CLEANUP_GRACE_HOURS` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:143` | 2026-09-28 |
-| `LakeExtensionMissingError` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:170` | 2026-09-28 |
-| `ducklake_extension_installed` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:317` | 2026-09-28 |
-| `RebuildReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:764` | 2026-09-28 |
-| `LakeMismatch` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1126` | 2026-09-28 |
-| `VerifyReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1137` | 2026-09-28 |
-| `LakeStatus` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1239` | 2026-09-28 |
-| `CompactReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1337` | 2026-09-28 |
-| `DEFAULT_READER_MEMORY_BYTES` | `packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:59` | 2026-09-28 |
+| `DUCKLAKE_EXTENSION` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:115` | 2026-09-28 |
+| `CLEANUP_GRACE_HOURS` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:144` | 2026-09-28 |
+| `LakeExtensionMissingError` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:171` | 2026-09-28 |
+| `ducklake_extension_installed` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:368` | 2026-09-28 |
+| `RebuildReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:815` | 2026-09-28 |
+| `LakeMismatch` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1177` | 2026-09-28 |
+| `VerifyReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1188` | 2026-09-28 |
+| `LakeStatus` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1290` | 2026-09-28 |
+| `CompactReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1388` | 2026-09-28 |
+| `DEFAULT_READER_MEMORY_BYTES` | `packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:60` | 2026-09-28 |
 | `STEPS_TABLE` | `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py:52` | 2026-09-28 |
 | `STEP_TEXTS_SQL` | `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py:67` | 2026-09-28 |
 | `CHANGED_STEP_TEXTS_SQL` | `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py:75` | 2026-09-28 |
@@ -284,14 +284,14 @@ numbers follow it as plain numbers.
   `INFO_SCHEMA_DIGEST`, and `INFO_COLUMNAR_SCHEMA` are the keys of
   `expected_lake_info` at `:383-385`.
 - In `packages/atif-duck/src/atif_duck/infrastructure/lake.py`,
-  `DUCKLAKE_EXTENSION` is bound into the install probe at `:320`;
-  `ducklake_extension_installed` is called at `:331`;
-  `LakeExtensionMissingError` is raised at `:345`; `CLEANUP_GRACE_HOURS` is
-  interpolated into the cleanup call at `:1385`; `RebuildReport`,
-  `VerifyReport`, `LakeStatus`, and `CompactReport` are return types at `:820`,
-  `:1164`, `:1277`, and `:1360`; `LakeMismatch` annotates `:1142`.
+  `DUCKLAKE_EXTENSION` is bound into the install probe at `:371`;
+  `ducklake_extension_installed` is called at `:382`;
+  `LakeExtensionMissingError` is raised at `:396`; `CLEANUP_GRACE_HOURS` is
+  interpolated into the cleanup call at `:1436`; `RebuildReport`,
+  `VerifyReport`, `LakeStatus`, and `CompactReport` are return types at `:871`,
+  `:1215`, `:1328`, and `:1411`; `LakeMismatch` annotates `:1193`.
 - `DEFAULT_READER_MEMORY_BYTES` is the reader's fallback memory limit at
-  `packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:97`.
+  `packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:98`.
 - In `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py`,
   `STEPS_TABLE` is interpolated at `:60`; `STEP_TEXTS_SQL`,
   `CHANGED_STEP_TEXTS_SQL`, `STEP_KEYS_SQL`, `REGISTERED_AT_SQL`, and
@@ -366,10 +366,10 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
 
 The rest sit in modules that do declare an `__all__` and are deliberately
 absent from it, which is the module saying they aren't exported:
-`packages/atif-cli/src/atif_cli/app.py:2339` (`search_rows`),
+`packages/atif-cli/src/atif_cli/app.py:2344` (`search_rows`),
 `packages/atif-cli/src/atif_cli/corpus.py:71` (`SessionLayout`) and `:158`
 (`CorpusSlimReport`), and
-`packages/atif-duck/src/atif_duck/infrastructure/lake.py:118`
+`packages/atif-duck/src/atif_duck/infrastructure/lake.py:119`
 (`DEFAULT_AGENT`).
 
 ## Unreferenced files
@@ -464,11 +464,11 @@ write, over every tracked file:
 Every real consumer bypasses the facade for the deep module:
 
 - `packages/atif-cli/src/atif_cli/app.py:1537` and
-  `packages/atif-cli/src/atif_cli/app.py:2201-2205` import `register` from
+  `packages/atif-cli/src/atif_cli/app.py:2206-2210` import `register` from
   `atif_duck.infrastructure.registry`.
-- `packages/atif-cli/src/atif_cli/app.py:2408`:
+- `packages/atif-cli/src/atif_cli/app.py:2413`:
   `from atif_duck.domain.examples import (...)`.
-- `packages/atif-cli/src/atif_cli/app.py:2490`:
+- `packages/atif-cli/src/atif_cli/app.py:2495`:
   `from atif_duck.domain.catalog import (...)`, which takes `MACRO_SIGNATURES`
   and `VIEW_SCHEMA` with their analytics counterparts.
 - `packages/atif-cli/src/atif_cli/duck_errors.py:27`,
