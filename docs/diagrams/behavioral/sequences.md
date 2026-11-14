@@ -28,7 +28,7 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI materialize: `packages/atif-cli/src/atif_cli/app.py:883`; report rendered at `:1042`.
+- CLI materialize: `packages/atif-cli/src/atif_cli/app.py:955`; report rendered at `:1133`.
 - materialize UC: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1577`;
   `read_watermark` at `:375` called from `:1648`, `scan_sources` called at `:1711`, `build_plan` called
   at `:1780`, `_write_session` at `:626` called from `:824`, watermark advanced at `:1812-1816`, report
@@ -77,10 +77,10 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI query: `packages/atif-cli/src/atif_cli/app.py:1397`; `duckdb.connect()` at `:1572`, the lake
-  attached at `:1578` when it holds the corpus, `register` called at `:1582`,
-  `_harden_query_connection` at `:542` called from `:1591`, caller SQL executed at `:1613`, emit at
-  `:1619`.
+- CLI query: `packages/atif-cli/src/atif_cli/app.py:1488`; `duckdb.connect()` at `:1663`, the lake
+  attached at `:1669` when it holds the corpus, `register` called at `:1673`,
+  `_harden_query_connection` at `:542` called from `:1682`, caller SQL executed at `:1704`, emit at
+  `:1710`.
 - atif_duck register: `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2215`, whose
   documented order is fixed at `:2235-2243`: `register_raw` `:664` (`register_lake_raw` instead when
   the lake is attached), `register_views` `:1051`, `register_vss` `:1671`, `register_macros` `:1975`,
@@ -125,8 +125,8 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI analyze: `packages/atif-cli/src/atif_cli/app.py:1738`; settings resolved at `:1821-1828`,
-  `run_analyze` called at `:1839`.
+- CLI analyze: `packages/atif-cli/src/atif_cli/app.py:1829`; settings resolved at `:1912-1919`,
+  `run_analyze` called at `:1930`.
 - run_analyze: `packages/atif-analytics/src/atif_analytics/application/analyze.py:45`; the
   `stages` list at `:117-124`, each stage invoked at `:145`.
 - CorpusReader: `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:494`,
