@@ -32,6 +32,7 @@ from atif_converter.domain.errors import (
     EmptySessionError,
     SourceMutatedDuringConversion,
 )
+from atif_converter.domain.trajectory_tree import iter_steps
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -138,8 +139,7 @@ def convert_session(session: Path, agent: AgentSource, out_dir: Path) -> Convers
     trajectory_path.write_text(json.dumps(result.trajectory, default=str) + "\n", encoding="utf-8")
     loss_report_path = out_dir / LOSS_REPORT_FILENAME
     loss_report_path.write_text(json.dumps(report.to_json()) + "\n", encoding="utf-8")
-    raw_steps = result.trajectory.get("steps")
-    steps = cast("list[Any]", raw_steps) if isinstance(raw_steps, list) else []
+    steps = list(iter_steps(result.trajectory))
     return Conversion(
         session,
         trajectory_path=trajectory_path,

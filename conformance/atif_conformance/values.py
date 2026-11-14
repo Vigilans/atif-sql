@@ -31,6 +31,8 @@ import json
 from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING, Any, Final, cast
 
+from atif_converter.domain.trajectory_tree import iter_steps
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
@@ -113,7 +115,7 @@ def _count(metrics: object, key: str) -> int:
 
 
 def _steps(trajectory: Mapping[str, Any]) -> list[dict[str, Any]]:
-    return _objects(trajectory.get("steps"))
+    return list(iter_steps(dict(trajectory)))
 
 
 def carried(trajectory: Mapping[str, Any]) -> Carried:
