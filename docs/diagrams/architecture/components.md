@@ -60,7 +60,7 @@ classDiagram
 ### Classes
 
 Each node is one uv workspace member, the unit the import-linter contracts
-at `pyproject.toml:579-646` constrain. Every use case and registration entry point
+at `pyproject.toml:589-650` constrain. Every use case and registration entry point
 is a module-level function, so the `+` entries are functions rather than methods, apart from two
 in `ModelRegistry`: `spec_for` is a method of `LlmSettings`, and `classify_structured` is a Protocol
 method.
@@ -140,9 +140,9 @@ root. Those edges are the whole of its outbound surface: an unanchored grep for
 
 ### Relationships the import contracts forbid
 
-`pyproject.toml:637-640` declares an `independence` contract over
+`pyproject.toml:641-644` declares an `independence` contract over
 `atif_converter`, `atif_corpus`, `atif_duck`, `atif_models`, and `atif_embed`, so
-no edge may connect any two of them. `pyproject.toml:642-646` declares a
+no edge may connect any two of them. `pyproject.toml:646-650` declares a
 `forbidden` contract admitting exactly one analytics edge, to `atif_models`. Both
 are checked by `lint:imports`, one of the gates `mise run check`
 depends on (`mise.toml:250`, in the list at `mise.toml:245-265`).
@@ -150,7 +150,7 @@ depends on (`mise.toml:250`, in the list at `mise.toml:245-265`).
 A Protocol declared in one member and implemented in another is **not** an edge
 between them: the implementation satisfies it structurally, and the composition
 root supplies the instance. Neither is a permission comment an edge: the comment at
-`pyproject.toml:632-636` leaves atif-cli and atif-analytics free to import
+`pyproject.toml:636-640` leaves atif-cli and atif-analytics free to import
 atif-models, a reach atif-cli doesn't take.
 
 | Absent edge | How the same work reaches across the boundary |

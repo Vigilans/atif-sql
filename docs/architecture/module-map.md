@@ -25,7 +25,7 @@ message, fenced in a tag pair whose id is a digest of the text, then the one-lin
 response schemas they bind against are pure domain models whose field descriptions are themselves
 part of the prompt surface (`packages/atif-analytics/src/atif_analytics/domain/models.py:3`). Who
 wrote a user step comes from `atif_analytics.domain.authorship`, a pinned twin of atif-duck's rule
-table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The analytics package depends on atif-models (`pyproject.toml:643`).
+table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The analytics package depends on atif-models (`pyproject.toml:647`).
 
 - `packages/atif-analytics/src/atif_analytics/application/prompts.py`: the task-framing
   system prompts, public constants assembled at
@@ -68,7 +68,7 @@ macros register separately, each only when its backing parquet is populated, bec
 `atif-sql analyze` run is the default state
 (`packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`). It has `domain/` and
 `infrastructure/` but no `application/`, and unlike atif-models, the other member with that shape,
-it carries no layers contract (`pyproject.toml:579`).
+it carries no layers contract (`pyproject.toml:589`).
 
 - `packages/atif-duck/src/atif_duck/infrastructure/registry.py`: the raw readers
   (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:637`), most of the core views
@@ -271,7 +271,7 @@ forbids the import (`packages/atif-corpus/src/atif_corpus/domain/agents.py:25`).
 `convert_and_audit` returns a conversion result paired with a loss report: the trajectory plus an
 accounting of what upstream dropped
 (`packages/atif-converter/src/atif_converter/application/convert_and_audit.py:220`). The conversion is
-ours: `convert_claude_code_records`, a port of harbor 0.24.0's Claude Code converter built on the
+ours: `convert_claude_code_records`, a port of harbor 0.26.0's Claude Code converter built on the
 public ATIF data classes (`packages/atif-converter/src/atif_converter/domain/claude_code_conversion.py:1009`),
 reached through `convert_loaded_claude_code_session`, which takes the records the use case already
 read (`packages/atif-converter/src/atif_converter/infrastructure/claude_code_converter.py:72`), and
@@ -279,11 +279,11 @@ validated with the vendored copy of harbor's `TrajectoryValidator`
 (`packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:81`). The Codex path is
 the same shape one module over: `convert_codex_and_audit`
 (`packages/atif-converter/src/atif_converter/application/convert_codex.py:162`) over
-`convert_codex_records` (`packages/atif-converter/src/atif_converter/domain/codex_conversion.py:924`),
+`convert_codex_records` (`packages/atif-converter/src/atif_converter/domain/codex_conversion.py:963`),
 one rollout in and one trajectory out by construction. harbor's own private converters are the
 parity ORACLE, reached from the tests only (`packages/atif-converter/tests/harbor_oracle.py:118`, `:135`),
 frozen to goldens and diffed against the live corpus. harbor is a dev dependency only: the ATIF
-data classes and validator the converters build on are vendored from harbor 0.24.0 in
+data classes and validator the converters build on are vendored from harbor 0.26.0 in
 `packages/atif-converter/src/atif_converter/domain/atif/` and held to upstream by `packages/atif-converter/tests/test_vendored_atif.py`. The
 known conversion gaps are types rather than prose: `FidelityGap` enumerates them
 (`packages/atif-converter/src/atif_converter/domain/fidelity.py:83`) and a pure enrichment pass repairs
@@ -344,7 +344,7 @@ a dev dependency, for the identity test only.
 A deliberately narrow seam: a system prompt, a user prompt, and a pydantic schema in; a validated
 instance of that schema out (`packages/atif-models/src/atif_models/domain/ports.py:131`). Its only
 in-repo consumer is atif-analytics, the single edge the `forbidden` contract leaves open
-(`pyproject.toml:643`), and the registry is the only place in the workspace where a Bedrock model id
+(`pyproject.toml:647`), and the registry is the only place in the workspace where a Bedrock model id
 is written down, so a pipeline names a family and a size alias and lets `resolve` pick the id
 (`packages/atif-models/src/atif_models/domain/registry.py:6`, `:239`). Small, medium, and large resolve
 to the GPT-6 models (`gpt-6-luna`, `gpt-6.1-sol`, `gpt-6-astra`) in the openai family, the default,
