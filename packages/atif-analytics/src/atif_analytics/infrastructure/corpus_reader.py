@@ -115,8 +115,15 @@ def _flatten_message(message: Any) -> str:
     return ""
 
 
-def parse_trajectory_step(step: dict[str, Any]) -> StepEvent:
-    """Project one raw ``trajectory.json`` step dict into a :class:`StepEvent`."""
+def parse_trajectory_step(
+    step: dict[str, Any], *, embedded: bool = False, trajectory_id: str | None = None
+) -> StepEvent:
+    """Project one raw ``trajectory.json`` step dict into a :class:`StepEvent`.
+
+    A step of an embedded ``subagent_trajectories`` entry (``embedded``) is a
+    sidechain step, as the ``steps`` view reads it, and takes its trajectory's
+    id as ``agent_id`` when ``extra.agent_id`` is unset.
+    """
     extra = step.get("extra") or {}
     raw_calls = [call for call in step.get("tool_calls") or [] if isinstance(call, dict)]
     calls: list[tuple[str | None, object]] = [
@@ -131,16 +138,19 @@ def parse_trajectory_step(step: dict[str, Any]) -> StepEvent:
         meta = res_extra.get("tool_result_metadata") or {}
         is_error = res_extra.get("is_error") is True or meta.get("is_error") is True
         results.append((res.get("source_call_id"), res.get("content"), is_error))
+    agent_id = extra.get("agent_id")
+    if agent_id is None and embedded:
+        agent_id = trajectory_id
     return step_event(
         ts=parse_ts(str(step.get("timestamp") or "")),
         source=str(step.get("source") or ""),
         text=_flatten_message(step.get("message")),
         source_uuids=extra.get("source_uuids"),
-        is_sidechain=bool(extra.get("is_sidechain") or False),
+        is_sidechain=embedded or bool(extra.get("is_sidechain") or False),
         is_compact_summary=bool(extra.get("is_compact_summary") or False),
         tool_calls=calls,
         tool_results=results,
-        agent_id=extra.get("agent_id"),
+        agent_id=agent_id,
         tool_call_ids=[call.get("tool_call_id") for call in raw_calls],
     )
 
@@ -278,9 +288,24 @@ def read_trajectory(session_dir: Path) -> tuple[list[StepEvent], list[SubagentRe
     except (OSError, ValueError) as exc:
         logger.warning("corpus_reader: unreadable trajectory for {} ({})", session_dir.name, exc)
         return [], []
-    steps = [parse_trajectory_step(s) for s in (doc.get("steps") or []) if isinstance(s, dict)]
-    extra = doc.get("extra")
+    steps = list(_trajectory_steps(doc, embedded=False)) if isinstance(doc, dict) else []
+    extra = doc.get("extra") if isinstance(doc, dict) else None
     return steps, parse_subagents(extra.get("subagents") if isinstance(extra, dict) else None)
+
+
+def _trajectory_steps(trajectory: dict[str, Any], *, embedded: bool) -> Iterator[StepEvent]:
+    """``trajectory``'s steps in array order, then each embedded trajectory's, depth first."""
+    tid = (
+        trajectory.get("trajectory_id")
+        if isinstance(trajectory.get("trajectory_id"), str)
+        else None
+    )
+    for step in trajectory.get("steps") or []:
+        if isinstance(step, dict):
+            yield parse_trajectory_step(step, embedded=embedded, trajectory_id=tid)
+    for child in trajectory.get("subagent_trajectories") or []:
+        if isinstance(child, dict):
+            yield from _trajectory_steps(child, embedded=True)
 
 
 #: Where the corpus keeps a session's raw source archive, and the directory

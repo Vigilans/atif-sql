@@ -39,16 +39,16 @@ def reader(corpus_root: Path, tmp_path: Path) -> Iterator[LakeSessionReader]:
 
 def test_turns_say_which_subagent_a_step_belongs_to(reader: LakeSessionReader) -> None:
     rows = reader.turns([SESSION_IDS[0]])
-    # Column 5 is the sidechain flag and column 8, the last, the agent id.
-    by_sidechain = {(bool(row[5]), row[8]) for row in rows}
+    # Column 6 is the sidechain flag and column 9, the last, the agent id.
+    by_sidechain = {(bool(row[6]), row[9]) for row in rows}
     assert by_sidechain == {(False, None), (True, "agent-r1")}
 
 
 def test_tool_calls_carry_their_call_id(reader: LakeSessionReader) -> None:
     """The id a subagent's ``parent_tool_call_id`` names is on the launching call's row."""
     rows = reader.tool_calls([SESSION_IDS[0]])
-    assert all(len(row) == 5 for row in rows)
-    ids = [row[4] for row in rows]
+    assert all(len(row) == 6 for row in rows)
+    ids = [row[5] for row in rows]
     assert "toolu_02" in ids
     assert all(isinstance(call_id, str) and call_id for call_id in ids)
 

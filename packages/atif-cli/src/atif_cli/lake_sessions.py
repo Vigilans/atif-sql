@@ -210,6 +210,7 @@ class LakeSessionSource:
         grouped: dict[str, list[StepEvent]] = defaultdict(list)
         for (
             sid,
+            trajectory_id,
             step_id,
             ts,
             source,
@@ -227,7 +228,7 @@ class LakeSessionSource:
                     source_uuids=_json(uuids),
                     is_sidechain=bool(sidechain),
                     is_compact_summary=bool(compact),
-                    has_error_result=(str(sid), int(step_id)) in errors,
+                    has_error_result=(str(sid), str(trajectory_id), int(step_id)) in errors,
                     agent_id=agent_id,
                 )
             )
@@ -246,17 +247,28 @@ class LakeSessionSource:
         return out
 
     def _lake_steps(self, in_lake: list[str]) -> dict[str, list[StepEvent]]:
-        calls: dict[tuple[str, int], list[tuple[str | None, object]]] = defaultdict(list)
-        call_ids: dict[tuple[str, int], list[str | None]] = defaultdict(list)
-        for sid, step_id, name, tool_input, call_id in self._reader.tool_calls(in_lake):
-            calls[(str(sid), int(step_id))].append((name, _json(tool_input)))
-            call_ids[(str(sid), int(step_id))].append(call_id)
-        results: dict[tuple[str, int], list[tuple[str | None, object, bool]]] = defaultdict(list)
-        for sid, step_id, call_id, content, is_error in self._reader.tool_results(in_lake):
-            results[(str(sid), int(step_id))].append((call_id, _json(content), is_error is True))
+        # A step id names one step only within its trajectory.
+        calls: dict[tuple[str, str, int], list[tuple[str | None, object]]] = defaultdict(list)
+        call_ids: dict[tuple[str, str, int], list[str | None]] = defaultdict(list)
+        for sid, trajectory_id, step_id, name, tool_input, call_id in self._reader.tool_calls(
+            in_lake
+        ):
+            key = (str(sid), str(trajectory_id), int(step_id))
+            calls[key].append((name, _json(tool_input)))
+            call_ids[key].append(call_id)
+        results: dict[tuple[str, str, int], list[tuple[str | None, object, bool]]] = defaultdict(
+            list
+        )
+        for sid, trajectory_id, step_id, call_id, content, is_error in self._reader.tool_results(
+            in_lake
+        ):
+            results[(str(sid), str(trajectory_id), int(step_id))].append(
+                (call_id, _json(content), is_error is True)
+            )
         grouped: dict[str, list[StepEvent]] = defaultdict(list)
         for (
             sid,
+            trajectory_id,
             step_id,
             ts,
             source,
@@ -266,7 +278,7 @@ class LakeSessionSource:
             uuids,
             agent_id,
         ) in self._reader.turns(in_lake):
-            key = (str(sid), int(step_id))
+            key = (str(sid), str(trajectory_id), int(step_id))
             grouped[key[0]].append(
                 step_event(
                     ts=ts,
