@@ -35,7 +35,7 @@ from atif_cli.converter_adapter import RealConverter
 from atif_conformance.evidence import quoted
 from atif_converter.domain.atif import UPSTREAM_VERSION
 from atif_converter.domain.schema_version import CONVERTER_SCHEMA_VERSION
-from atif_corpus.application.materialize import materialize
+from atif_corpus.application.materialize import Provenance, materialize
 from atif_corpus.domain.agents import AgentSource as CorpusAgentSource
 from atif_corpus.domain.ports import ConversionOutput
 from atif_corpus.domain.source_layout import layout_for
@@ -120,9 +120,11 @@ def materialize_corpus(
         corpus_root=corpus_root,
         converter=converter if converter is not None else RealConverter(agent=agent),
         source_layout=layout_for(CorpusAgentSource(agent.value)),
-        materialized_at=_now_iso(),
-        harbor_version=harbor_version,
-        converter_version=CONVERTER_LABEL,
+        provenance=Provenance(
+            materialized_at=_now_iso(),
+            harbor_version=harbor_version,
+            converter_version=CONVERTER_LABEL,
+        ),
         converter_schema=CONVERTER_SCHEMA_VERSION,
         quiesce_seconds=0,
         workers=1,
