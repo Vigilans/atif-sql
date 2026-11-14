@@ -276,7 +276,7 @@ class TestSurface:
         )
         assert message == (
             "view `tool_calls`: column `session_id` is BIGINT in the catalog and VARCHAR in the "
-            "view; the view has column `tool_input`, which the catalog doesn't list"
+            "view; the view has column `trajectory_id`, which the catalog doesn't list"
         )
         ((_name, message),) = catalog_problems(
             connection, views={"tool_calls": tuple(reversed(columns))}, macros=()

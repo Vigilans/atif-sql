@@ -42,6 +42,8 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, cast
 
+from atif_converter.domain.trajectory_tree import iter_trajectories
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -83,7 +85,7 @@ def _digest_sql(expression: str, condition: str | None = None) -> str:
 _STEPS_SQL: Final = f"""
     SELECT session_id,
            count(*),
-           count(DISTINCT step_id),
+           count(DISTINCT (trajectory_id, step_id)),
            count(*) FILTER (WHERE source = 'agent'),
            count(*) FILTER (WHERE source = 'user'),
            count(*) FILTER (WHERE source = 'system'),
@@ -285,7 +287,12 @@ def _result_values(results: list[dict[str, Any]]) -> dict[str, object]:
 
 def trajectory_facts(trajectory: Mapping[str, Any]) -> dict[str, object]:
     """The facts as the ATIF document states them."""
-    steps = _members(trajectory.get("steps"))
+    owned = [
+        (node.get("trajectory_id") or trajectory.get("session_id"), step)
+        for node in iter_trajectories(dict(trajectory))
+        for step in _members(node.get("steps"))
+    ]
+    steps = [step for _, step in owned]
     agent = trajectory.get("agent")
     agent = agent if isinstance(agent, dict) else {}
     final_metrics = trajectory.get("final_metrics")
@@ -298,7 +305,7 @@ def trajectory_facts(trajectory: Mapping[str, Any]) -> dict[str, object]:
             results.extend(_members(observation.get("results")))
     return {
         "steps": len(steps),
-        "distinct step ids": len({step.get("step_id") for step in steps}),
+        "distinct step ids": len({(owner, step.get("step_id")) for owner, step in owned}),
         "agent steps": sources.count("agent"),
         "user steps": sources.count("user"),
         "system steps": sources.count("system"),
