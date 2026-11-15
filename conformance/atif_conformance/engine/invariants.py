@@ -42,6 +42,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, cast
 
+from atif_analytics.domain.transcript import content_text
 from atif_converter.domain.trajectory_tree import iter_trajectories
 
 if TYPE_CHECKING:
@@ -157,9 +158,6 @@ _RESULTS_SQL: Final = f"""
     FROM tool_results GROUP BY session_id
 """  # noqa: S608 - fixed column names, no input
 
-#: What separates the text parts of a message that is a list, in the ``steps`` view.
-_PART_SEPARATOR: Final = "\n\n"
-
 
 @dataclass(frozen=True, slots=True)
 class Disagreement:
@@ -208,26 +206,12 @@ def digest(values: list[str]) -> str | None:
     return hashlib.md5("".join(each).encode("ascii")).hexdigest()  # noqa: S324 - a checksum
 
 
-def _message_text(message: object) -> str | None:
-    """A step's message as the ``steps`` view flattens it: text, or the text parts joined."""
-    if isinstance(message, str):
-        return message
-    if isinstance(message, list):
-        texts: list[str] = [
-            text
-            for part in _members(cast("list[Any]", message))
-            if isinstance(text := part.get("text"), str)
-        ]
-        return _PART_SEPARATOR.join(texts)
-    return None
-
-
 def _strings(values: list[object]) -> list[str]:
     return [value for value in values if isinstance(value, str) and value]
 
 
 def _step_values(steps: list[dict[str, Any]]) -> dict[str, object]:
-    messages = _strings([_message_text(step.get("message")) for step in steps])
+    messages = _strings([content_text(step.get("message")) for step in steps])
     models = _strings([step.get("model_name") for step in steps])
     return {
         "steps with a message": len(messages),
