@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any
 from loguru import logger
 
 from atif_analytics.domain.narration import task_notices
-from atif_analytics.domain.transcript import StepEvent, format_step_ts, step_event
+from atif_analytics.domain.transcript import StepEvent, content_text, format_step_ts, step_event
 from atif_analytics.infrastructure.corpus_reader import (
     META_FILENAME,
     TrajectoryFileSource,
@@ -263,7 +263,7 @@ class LakeSessionSource:
             in_lake
         ):
             results[(str(sid), str(trajectory_id), int(step_id))].append(
-                (call_id, _json(content), is_error is True)
+                (call_id, content_text(_json(content)), is_error is True)
             )
         grouped: dict[str, list[StepEvent]] = defaultdict(list)
         for (

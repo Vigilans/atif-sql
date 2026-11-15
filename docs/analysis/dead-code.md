@@ -136,9 +136,9 @@ intra-module use site is named after the table.
 | `REFUSALS_DIRNAME` | `packages/atif-analytics/src/atif_analytics/domain/layout.py:50` | 2026-08-28 |
 | `STATE_DB_FILENAME` | `packages/atif-analytics/src/atif_analytics/domain/layout.py:52` | 2026-08-28 |
 | `UUID_HEADER_ESCAPE` | `packages/atif-analytics/src/atif_analytics/domain/transcript.py:79` | 2026-08-28 |
-| `parse_trajectory_step` | `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:118` | 2026-09-28 |
-| `read_trajectory` | `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:280` | 2026-11-15 |
-| `read_edges_uuids` | `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:407` | 2026-09-28 |
+| `parse_trajectory_step` | `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:107` | 2026-09-28 |
+| `read_trajectory` | `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:275` | 2026-11-15 |
+| `read_edges_uuids` | `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:402` | 2026-09-28 |
 | `is_sharded_dir` | `packages/atif-analytics/src/atif_analytics/infrastructure/parquet_cache.py:35` | 2026-08-28 |
 | `write_part` | `packages/atif-analytics/src/atif_analytics/infrastructure/parquet_cache.py:90` | 2026-08-28 |
 | `read_all` | `packages/atif-analytics/src/atif_analytics/infrastructure/parquet_cache.py:114` | 2026-08-28 |
@@ -228,9 +228,9 @@ numbers follow it as plain numbers.
 - `UUID_HEADER_ESCAPE` is the substitution at
   `packages/atif-analytics/src/atif_analytics/domain/transcript.py:91`.
 - `parse_trajectory_step` is called at
-  `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:305`,
-  inside the walk `read_trajectory` runs, which a reader method calls at `:467`;
-  `read_edges_uuids` is called at `:491`.
+  `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:300`,
+  inside the walk `read_trajectory` runs, which a reader method calls at `:462`;
+  `read_edges_uuids` is called at `:486`.
 - `is_sharded_dir` is called at
   `packages/atif-analytics/src/atif_analytics/infrastructure/parquet_cache.py:97`;
   the module functions `write_part` and `read_all` are what the `ParquetCache`
