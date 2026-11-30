@@ -257,7 +257,7 @@ class TestSearchCommand:
         hits = json.loads(capsys.readouterr().out)
         assert len(hits) == 1
         hit = hits[0]
-        assert hit["uuid"] == "u-1"
+        assert (hit["trajectory_id"], hit["step_id"]) == (hit["session_id"], 1)
         assert hit["session_id"] == "11111111-1111-1111-1111-111111111111"
         assert hit["snippet"].startswith(STEP_TEXT[:50])
         assert hit["sim"] == pytest.approx(1.0)
@@ -397,7 +397,7 @@ class TestGemmaProvider:
 
         search("what was the qualifying step?", corpus_root=corpus, fmt=OutputFormat.JSON)
         (hit,) = json.loads(capsys.readouterr().out)
-        assert hit["uuid"] == "u-1"
+        assert (hit["trajectory_id"], hit["step_id"]) == (hit["session_id"], 1)
         assert hit["sim"] == pytest.approx(1.0)
         assert gemma.prompts == ["Document", "SearchQuery"]
 
@@ -507,7 +507,7 @@ def test_openai_embed_status_search(
     assert store.is_dir()
     search("matching step", corpus_root=corpus, lake=False, fmt=OutputFormat.JSON)
     (hit,) = json.loads(capsys.readouterr().out)
-    assert hit["uuid"] == "u-1"
+    assert (hit["trajectory_id"], hit["step_id"]) == (hit["session_id"], 1)
     assert hit["sim"] == pytest.approx(1.0)
     assert inputs == [[STEP_TEXT], ["matching step"]]
 

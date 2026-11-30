@@ -90,9 +90,9 @@ search on this machine are free.
 | Find recurring moments when you correct your agents | [`atif-sql query 'SELECT * FROM friction_counts(30) LIMIT 10'`](docs/reference/cli.md#query) | Counts detected friction labels over the last 30 days, after paid analysis has run. |
 | Plan a review of agent interactions before paying | [`atif-sql analyze`](docs/reference/cli.md#analyze) | Previews the work and estimated cost. **Costs money** with `--no-dry-run`, which fills the classifications, conflicts, user friction, and perceived errors views. |
 | Preview how much history to prepare for semantic search | [`atif-sql embed --limit 100 --dry-run`](docs/reference/cli.md#embed) | Previews embedding up to 100 steps. Removing `--dry-run` **costs money** and prepares those steps for search. |
-| Find prior work when you remember the topic, not the words | [`atif-sql search '<text>'`](docs/reference/cli.md#search) | **Costs money** for one query embedding. Finds similar steps with session identifiers and snippets. Needs existing embeddings from `embed`. |
+| Find prior work when you remember the topic, not the words | [`atif-sql search '<text>'`](docs/reference/cli.md#search) | Finds matching steps and snippets by keyword and, when embeddings are available, by meaning. A remote query embedding can **cost money**. |
 | Search your sessions without sending text off the machine | [`atif-sql embed --limit 200`](docs/reference/cli.md#embed) | With `ATIF_SQL_EMBED_PROVIDER=gemma` and the `local` extra, embeds 200 steps with EmbeddingGemma 2 on this machine, free, into a store of its own; `search` then reads that store. The first run downloads 1.5 GB. |
-| Find related work across both agent histories | [`atif-sql search --all-corpora '<text>'`](docs/reference/cli.md#search) | **Costs money.** Searches all corpora's embedding stores and identifies each result's corpus. Needs the lake and existing embeddings. |
+| Find related work across both agent histories | [`atif-sql search --all-corpora '<text>'`](docs/reference/cli.md#search) | Searches the lake and identifies each result's corpus. Keyword search is free. A remote query embedding can **cost money**. |
 | Free space in a corpus from an older version | [`atif-sql corpus slim`](docs/reference/cli.md#corpus-slim) | Previews byte savings. `--no-dry-run` compresses JSON and removes old parquet only after lake verification succeeds. |
 | Keep your history refreshed without remembering each run | [`atif-sql cron install --script <refresh-script>`](docs/reference/cli.md#cron-install) | Prints a schedule to review and install manually. The schedule includes paid embedding and analytics. Obtain `scripts/atif-sql-refresh.sh` from a repo checkout; packaged installs need its explicit path. |
 | Check whether scheduled refreshes ran | [`atif-sql cron status --script <refresh-script>`](docs/reference/cli.md#cron-status) | Shows each lane's last completion, skip, and current lock holder from the refresh script's logs. |
@@ -144,7 +144,7 @@ artifacts through the same per-session staging directory and atomic rename.
 
 ### Select a transcript format
 
-`convert`, `materialize`, `index`, `status`, and `query` take `--agent`. Choose `claude-code` (the default), `codex`, `copilot`, `hermes`, `openclaw`, or `pi`. Each agent reads its native source root and uses a corpus named for that root. `index --all-agents` discovers all available roots. See the [CLI reference](docs/reference/cli.md) for the source formats and paths.
+`convert`, `materialize`, `index`, `status`, `query`, `search`, and `embed` take `--agent`. Choose `claude-code` (the default), `codex`, `copilot`, `hermes`, `openclaw`, or `pi`. Each agent reads its native source root and uses a corpus named for that root. `index --all-agents` discovers all available roots. See the [CLI reference](docs/reference/cli.md) for the source formats and paths.
 
 ```bash
 atif-sql materialize --agent codex

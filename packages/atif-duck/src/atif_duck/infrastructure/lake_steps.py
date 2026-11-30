@@ -172,7 +172,12 @@ class LakeSteps:
 
 
 def open_lake_steps(
-    layout: LakeLayout, corpus_root: Path, *, memory_limit_bytes: int | None = None
+    layout: LakeLayout,
+    corpus_root: Path,
+    *,
+    memory_limit_bytes: int | None = None,
+    index: bool = False,
+    index_agent: str | None = None,
 ) -> LakeSteps | LakeUnavailable:
     """Attach the published lake for ``corpus_root``'s steps, or say why not.
 
@@ -191,7 +196,14 @@ def open_lake_steps(
         con.execute(f"SET temp_directory={sql_literal(str(spill))}")
         con.execute("SET autoinstall_known_extensions=false")
         con.execute("SET autoload_known_extensions=false")
-        attached = attach_lake_for_query(con, layout, corpus_root=corpus_root, all_corpora=False)
+        attached = attach_lake_for_query(
+            con,
+            layout,
+            corpus_root=corpus_root,
+            all_corpora=False,
+            index=index,
+            index_agent=index_agent,
+        )
         if not isinstance(attached, LakeReader) or attached.corpus is None:
             con.close()
             shutil.rmtree(spill, ignore_errors=True)

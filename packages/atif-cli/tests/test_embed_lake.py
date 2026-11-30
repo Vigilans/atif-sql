@@ -518,7 +518,14 @@ class TestSearchOverTheLake:
         # the order within such a tie is DuckDB's to pick, on either path.
         def ranked(rows: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
             return sorted(
-                (-row["sim"], row["uuid"], row["session_id"], row["snippet"]) for row in rows
+                (
+                    -row["sim"],
+                    row["session_id"],
+                    row["trajectory_id"],
+                    row["step_id"],
+                    row["snippet"],
+                )
+                for row in rows
             )
 
         lake_hits = _search(corpus, capsys, k=50)

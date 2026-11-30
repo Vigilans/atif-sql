@@ -345,7 +345,9 @@ def _write_contract_corpus(root: Path) -> Path:
     return root
 
 
-def _write_lance_store(uri: Path, *, model: str = EMBED_MODEL, dim: int = EMBED_DIM) -> Path:
+def _write_lance_store(
+    uri: Path, *, uuid: str = "u-1", model: str = EMBED_MODEL, dim: int = EMBED_DIM
+) -> Path:
     """A tiny REAL Lance store, written with raw DuckDB SQL through the lance extension.
 
     Not through atif-embed's writer, so these tests pin what the CLI reads
@@ -358,7 +360,7 @@ def _write_lance_store(uri: Path, *, model: str = EMBED_MODEL, dim: int = EMBED_
 
     table = pa.table(
         {
-            "uuid": ["u-1"],
+            "uuid": [uuid],
             "model": [model],
             "dim": pa.array([dim], type=pa.int32()),
             "embedding": pa.array([[1.0] + [0.0] * (dim - 1)], type=pa.list_(pa.float32(), dim)),

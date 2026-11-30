@@ -65,15 +65,15 @@ The limits of this derivation, stated because no index backs it:
   `PLC0415` is off (`pyproject.toml:234`) to satisfy the lean-import assertion at
   `packages/atif-cli/tests/test_lean_import.py:40`, atif-cli's cross-package
   imports sit *inside* command bodies:
-  `packages/atif-cli/src/atif_cli/app.py:1007`,
-  `packages/atif-cli/src/atif_cli/app.py:1289`, and
-  `packages/atif-cli/src/atif_cli/app.py:1649` are all indented. The import graph
+  `packages/atif-cli/src/atif_cli/app.py:1024`,
+  `packages/atif-cli/src/atif_cli/app.py:1306`, and
+  `packages/atif-cli/src/atif_cli/app.py:1666` are all indented. The import graph
   uses `ast.walk`, which descends into function
   bodies, and the reference regex is unanchored, so a deferred import counts as
   an inbound edge.
 - **Dynamic dispatch was swept by hand.** No module under `packages/*/src` is
   imported by string: the `importlib` uses in `src` are
-  `packages/atif-cli/src/atif_cli/app.py:133`, which reads an installed
+  `packages/atif-cli/src/atif_cli/app.py:135`, which reads an installed
   distribution's version, and
   `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:116`, which
   imports `torch` and `sentence_transformers` by name. The `importlib` uses
@@ -84,7 +84,7 @@ The limits of this derivation, stated because no index backs it:
   including
   `packages/atif-models/src/atif_models/infrastructure/settings.py:155`,
   `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:66`,
-  and `packages/atif-cli/src/atif_cli/app.py:315` (`os`).
+  and `packages/atif-cli/src/atif_cli/app.py:317` (`os`).
 
 Enforced gates are why the list is short rather than thin. ruff runs
 `select = ["ALL"]` (`pyproject.toml:216`) at zero, so `F401`, `F811`, `F841` and
@@ -145,7 +145,7 @@ intra-module use site is named after the table.
 | `MAX_ATTEMPTS_DEFAULT` | `packages/atif-analytics/src/atif_analytics/infrastructure/sqlite_state/retry_queue.py:42` | 2026-08-28 |
 | `StorageLayout` | `packages/atif-cli/src/atif_cli/corpus.py:83` | 2026-09-28 |
 | `LaneStatus` | `packages/atif-cli/src/atif_cli/cron.py:75` | 2026-08-28 |
-| `DuckLakeSteps` | `packages/atif-cli/src/atif_cli/embed_lake.py:70` | 2026-09-28 |
+| `DuckLakeSteps` | `packages/atif-cli/src/atif_cli/embed_lake.py:72` | 2026-09-28 |
 | `TURNS_BATCH_SIZE` | `packages/atif-cli/src/atif_cli/lake_sessions.py:71` | 2026-09-28 |
 | `STEPS_BATCH_SIZE` | `packages/atif-cli/src/atif_cli/lake_sessions.py:75` | 2026-09-28 |
 | `emit_row_batches` | `packages/atif-cli/src/atif_cli/output.py:182` | 2026-08-28 |
@@ -243,7 +243,7 @@ numbers follow it as plain numbers.
 - `LaneStatus` annotates `packages/atif-cli/src/atif_cli/cron.py:236` and is
   constructed at `packages/atif-cli/src/atif_cli/cron.py:247`.
 - `DuckLakeSteps` is the return type of `lake_steps_port` at
-  `packages/atif-cli/src/atif_cli/embed_lake.py:89` and is constructed at `:95`.
+  `packages/atif-cli/src/atif_cli/embed_lake.py:100` and is constructed at `:106`.
 - `TURNS_BATCH_SIZE` and `STEPS_BATCH_SIZE` are default arguments at
   `packages/atif-cli/src/atif_cli/lake_sessions.py:97` and `:98`.
 - `emit_row_batches` is the shared writer both public emitters call, at
@@ -295,8 +295,8 @@ numbers follow it as plain numbers.
 - In `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py`,
   `STEPS_TABLE` is interpolated at `:63`; `STEP_TEXTS_SQL`,
   `CHANGED_STEP_TEXTS_SQL`, `STEP_KEYS_SQL`, `REGISTERED_AT_SQL`, and
-  `SNAPSHOT_RANGE_SQL` are executed at `:131`, `:136`, `:152`, `:203`, and
-  `:204`.
+  `SNAPSHOT_RANGE_SQL` are executed at `:131`, `:136`, `:152`, `:215`, and
+  `:216`.
 - `StepMemberAccess` is constructed at
   `packages/atif-duck/src/atif_duck/infrastructure/projections.py:69` and
   annotates `:142`.
@@ -362,7 +362,7 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
 
 The rest sit in modules that do declare an `__all__` and are deliberately
 absent from it, which is the module saying they aren't exported:
-`packages/atif-cli/src/atif_cli/app.py:2793` (`search_rows`),
+`packages/atif-cli/src/atif_cli/app.py:2957` (`search_rows`),
 `packages/atif-cli/src/atif_cli/corpus.py:71` (`SessionLayout`) and `:158`
 (`CorpusSlimReport`), and
 `packages/atif-duck/src/atif_duck/infrastructure/lake.py:126`
@@ -459,17 +459,17 @@ write, over every tracked file:
 
 Every real consumer bypasses the facade for the deep module:
 
-- `packages/atif-cli/src/atif_cli/app.py:1913` and
-  `packages/atif-cli/src/atif_cli/app.py:2637-2641` import `register` from
+- `packages/atif-cli/src/atif_cli/app.py:1919` and
+  `packages/atif-cli/src/atif_cli/app.py:2617-2621` import `register` from
   `atif_duck.infrastructure.registry`.
-- `packages/atif-cli/src/atif_cli/app.py:2877`:
+- `packages/atif-cli/src/atif_cli/app.py:3052`:
   `from atif_duck.domain.examples import (...)`.
-- `packages/atif-cli/src/atif_cli/app.py:2975`:
+- `packages/atif-cli/src/atif_cli/app.py:3150`:
   `from atif_duck.domain.catalog import (...)`, which takes `MACRO_SIGNATURES`
   and `VIEW_SCHEMA` with their analytics counterparts.
 - `packages/atif-cli/src/atif_cli/duck_errors.py:27`,
   `packages/atif-cli/tests/test_app.py:138`, and
-  `packages/atif-cli/tests/test_app.py:1138`.
+  `packages/atif-cli/tests/test_app.py:1140`.
 
 The one dynamic reference to the package,
 `packages/atif-cli/tests/test_lean_import.py:21`, names
