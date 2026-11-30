@@ -174,6 +174,7 @@ from atif_corpus.domain.sessions import (
 )
 from atif_corpus.domain.source_layout import CLAUDE_CODE_LAYOUT, SourceLayout
 from atif_corpus.infrastructure.atomic import (
+    fsync_dir,
     replace_dir_atomic,
     write_blob_atomic,
     write_json_atomic,
@@ -457,7 +458,7 @@ def read_empty_sessions(path: Path) -> dict[str, dict[str, Any]]:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         logger.warning("empty-session record {} unreadable; re-checking every empty session", path)
         return {}
     if not isinstance(raw, dict):
@@ -546,10 +547,19 @@ class _Job:
     #: Codex thread's other rollouts), handed to the converter as its
     #: ``source_files``.
     source_files: tuple[str, ...] = ()
+    #: Only physical per-session transcripts may be archived. A SQLite store is shared.
+    archive_sources: bool = True
     #: The previous archive manifest, carried forward by an archive job. Plain
     #: dicts rather than read-only mappings because a job is pickled into the
     #: pool, and ``MappingProxyType`` does not pickle.
     previous_archive: dict[str, Any] | None = None
+    #: The generation a current artifact set must carry; with ``force``, decides whether a
+    #: shared-store session that came back empty is re-converted from its published archive.
+    expected: dict[str, Any] | None = None
+    force: bool = False
+    #: The previous pass left this session withdrawn from a filtered pass; an unfiltered pass
+    #: must not publish it.
+    filtered_empty: bool = False
 
 
 def _other_transcripts(main: Path, paths: Iterable[Path]) -> tuple[Path, ...]:
@@ -558,7 +568,14 @@ def _other_transcripts(main: Path, paths: Iterable[Path]) -> tuple[Path, ...]:
     return tuple(sorted(path for path in paths if path != main and side_dir not in path.parents))
 
 
-def _live_job(session: SessionSource, source_root: Path) -> _Job:
+def _live_job(
+    session: SessionSource,
+    source_root: Path,
+    *,
+    expected: Mapping[str, object],
+    force: bool,
+    filtered_empty: bool,
+) -> _Job:
     main = Path(session.session_jsonl)
     others = _other_transcripts(main, (Path(path) for path in session.source_files))
     try:
@@ -571,6 +588,10 @@ def _live_job(session: SessionSource, source_root: Path) -> _Job:
         session_id=session.session_id,
         session_jsonl=session.session_jsonl,
         source_files=tuple(str(path) for path in others),
+        archive_sources=session.session_jsonl in session.source_mtimes,
+        expected=dict(expected),
+        force=force,
+        filtered_empty=filtered_empty,
         source_dir=source_dir,
         source_meta={
             "source_mtime_ns": session.newest_mtime_ns,
@@ -635,7 +656,7 @@ def _write_session(
     artifact_producer: ArtifactProducer | None = None,
     artifact_filter: ArtifactFilter | None = None,
     convert_clock: Callable[[], float] = time.perf_counter,
-) -> tuple[float, float]:
+) -> tuple[float, float, _Retention | None]:
     """Convert one session and write its artifacts; returns (convert, artifact) seconds.
 
     All artifacts are written into a staging dir under
@@ -664,7 +685,13 @@ def _write_session(
     staged, and the filter's output replaces the conversion's before the blobs
     are stored, so nothing it leaves out reaches the corpus. Without one, a
     session whose current ``meta.json`` says ``filtered: true`` raises
-    :class:`FilteredSessionError` before anything is converted or staged.
+    :class:`FilteredSessionError` before anything is converted or staged; so does a job whose
+    previous pass withdrew the session from a filtered pass (``job.filtered_empty``).
+
+    A shared-store job (``archive_sources`` false) that converts to nothing while the published
+    session still carries a raw source archive keeps that session: its ``meta.json`` is marked
+    source-removed, and the artifacts are rebuilt from the archive when ``force`` or the
+    generation asks for it. The returned :class:`_Retention` says which of these happened.
 
     An archive job restores the previous archive into
     ``.staging/<id>.src-<pid>/`` (swept like any other staging residue if the
@@ -674,7 +701,7 @@ def _write_session(
     """
     if artifact_filter is None:
         meta = _read_meta(layout, job.session_id)
-        if meta is not None and meta.get(_FILTERED_KEY) is True:
+        if job.filtered_empty or (meta is not None and meta.get(_FILTERED_KEY) is True):
             msg = (
                 f"session {job.session_id} was published by a filtered pass; "
                 "an unfiltered pass does not overwrite it"
@@ -705,11 +732,42 @@ def _write_session(
             session_jsonl = Path(job.session_jsonl)
             others = tuple(Path(path) for path in job.source_files)
             # A filtered pass archives nothing: the raw bytes are unfiltered.
-            archive_to = archive_dir if artifact_filter is None else None
+            archive_to = archive_dir if artifact_filter is None and job.archive_sources else None
             if archive_to is not None:
                 archive_to.mkdir()
             convert_started = convert_clock()
-            output = converter.convert(session_jsonl, source_files=others, archive_dir=archive_to)
+            try:
+                output = converter.convert(
+                    session_jsonl, source_files=others, archive_dir=archive_to
+                )
+            except EmptySourceError:
+                kept = (
+                    None
+                    if job.archive_sources or artifact_filter is not None
+                    else _archived_meta(layout, job.session_id)
+                )
+                if kept is not None:
+                    shutil.rmtree(staging, ignore_errors=True)
+                    return _retain_archived(
+                        layout,
+                        job,
+                        kept,
+                        converter,
+                        materialized_at=materialized_at,
+                        harbor_version=harbor_version,
+                        converter_version=converter_version,
+                        converter_schema=converter_schema,
+                        agent=agent,
+                        host=host,
+                        artifact_producer=artifact_producer,
+                        convert_clock=convert_clock,
+                    )
+                # Withdraw the whole previous generation before staging cleanup removes its files.
+                published = layout.session_dir(job.session_id)
+                if published.is_dir():
+                    published.rename(staging / "previous")
+                    fsync_dir(layout.sessions_dir)
+                raise
             convert_elapsed = convert_clock() - convert_started
             if archive_to is not None and output.source_archive:
                 verify_archive_on_disk(archive_dir, output.source_archive)
@@ -779,7 +837,83 @@ def _write_session(
         raise
     finally:
         shutil.rmtree(restore_root, ignore_errors=True)
-    return convert_elapsed, artifact_elapsed
+    return convert_elapsed, artifact_elapsed, None
+
+
+@dataclass(frozen=True, slots=True)
+class _Retention:
+    """A shared-store session kept from its published archive instead of withdrawn."""
+
+    #: ``meta.json`` was newly marked ``source_present: false``.
+    newly_removed: bool
+    #: The artifacts were rebuilt from the archive.
+    reconverted: bool
+
+
+def _archived_meta(layout: CorpusLayout, session_id: str) -> dict[str, Any] | None:
+    """The published session's ``meta.json`` when it carries a raw source archive."""
+    meta = _read_meta(layout, session_id)
+    if meta is None or not isinstance(meta.get(META_SOURCE_ARCHIVE_KEY), dict):
+        return None
+    return meta
+
+
+def _retain_archived(
+    layout: CorpusLayout,
+    job: _Job,
+    meta: dict[str, Any],
+    converter: ConverterPort,
+    *,
+    materialized_at: str,
+    harbor_version: str,
+    converter_version: str,
+    converter_schema: int | None,
+    agent: str,
+    host: str | None,
+    artifact_producer: ArtifactProducer | None,
+    convert_clock: Callable[[], float],
+) -> tuple[float, float, _Retention]:
+    """Keep a published session whose shared store now holds nothing of it."""
+    newly_removed = meta.get("source_present") is not False
+    marked = {
+        **meta,
+        "source_present": False,
+        **({"source_removed_at": materialized_at} if newly_removed else {}),
+    }
+    manifest: dict[str, Any] = meta[META_SOURCE_ARCHIVE_KEY]
+    if job.force or not generation_matches(meta, job.expected or {}):
+        rebuild = _Job(
+            session_id=job.session_id,
+            source_meta={
+                key: marked[key]
+                for key in (
+                    "source_mtime_ns",
+                    "source_files",
+                    "source_present",
+                    "source_removed_at",
+                )
+                if key in marked
+            },
+            source_dir=str(manifest.get("source_dir", ".")),
+            previous_archive=dict(manifest),
+        )
+        convert, artifact, _ = _write_session(
+            layout,
+            rebuild,
+            converter,
+            materialized_at=materialized_at,
+            harbor_version=harbor_version,
+            converter_version=converter_version,
+            converter_schema=converter_schema,
+            agent=agent,
+            host=host,
+            artifact_producer=artifact_producer,
+            convert_clock=convert_clock,
+        )
+        return convert, artifact, _Retention(newly_removed, reconverted=True)
+    if newly_removed:
+        write_json_atomic(layout.meta_path(job.session_id), marked)
+    return 0.0, 0.0, _Retention(newly_removed, reconverted=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -800,6 +934,10 @@ class _SessionOutcome:
     artifact_seconds: float = 0.0
     #: The converter raised :class:`EmptySourceError`: nothing to convert.
     empty: bool = False
+    #: The session was kept from its published archive (see :class:`_Retention`).
+    retention: _Retention | None = None
+    #: The session was refused because a filtered pass withdrew it.
+    filtered_blocked: bool = False
 
 
 def _attempt_session(
@@ -819,7 +957,7 @@ def _attempt_session(
 ) -> _SessionOutcome:
     """Run :func:`_write_session` and fold any exception into the outcome."""
     try:
-        elapsed, produced = _write_session(
+        elapsed, produced, retention = _write_session(
             layout,
             job,
             converter,
@@ -837,6 +975,13 @@ def _attempt_session(
         return _SessionOutcome(
             session_id=job.session_id, convert_seconds=0.0, error=None, empty=True
         )
+    except FilteredSessionError as error:
+        return _SessionOutcome(
+            session_id=job.session_id,
+            convert_seconds=0.0,
+            error=f"{type(error).__name__}: {error}",
+            filtered_blocked=True,
+        )
     except Exception as error:  # noqa: BLE001 — one bad session must not abort the sync
         return _SessionOutcome(
             session_id=job.session_id,
@@ -848,6 +993,7 @@ def _attempt_session(
         convert_seconds=elapsed,
         error=None,
         artifact_seconds=produced,
+        retention=retention,
     )
 
 
@@ -1329,6 +1475,31 @@ def _retain_sourceless_sessions(
     return tuple(newly_marked), retained
 
 
+def _shared_store_retained_ids(
+    layout: CorpusLayout, sessions: Collection[SessionSource], *, agent: str, host: str | None
+) -> frozenset[str]:
+    """Scanned shared-store sessions whose published artifacts outlive their raw source.
+
+    The store lists the session, but its own rows were emptied; the published session is kept
+    from the raw source archive it carries and recorded ``source_present: false``.
+    """
+    retained: set[str] = set()
+    for session in sessions:
+        if session.session_jsonl in session.source_mtimes:
+            continue
+        if not layout.source_archive_dir(session.session_id).is_dir():
+            continue
+        meta = _read_meta(layout, session.session_id)
+        if (
+            meta is not None
+            and meta.get("source_present") is False
+            and _session_agent(meta) == agent
+            and meta.get("host") == host
+        ):
+            retained.add(session.session_id)
+    return frozenset(retained)
+
+
 def _archive_jobs(
     retained: Mapping[str, Mapping[str, Any]],
     expected: Mapping[str, object],
@@ -1406,7 +1577,7 @@ def _advance_watermark(
     as it is.
     """
     root_prefix = f"{str(source_root).rstrip('/')}/"
-    current_paths = {path for session in scan.sessions for path in session.source_mtimes}
+    current_paths = {path for session in scan.sessions for path in session.watermark_mtimes}
     succeeded_ids = {session.session_id for session in succeeded}
     unresolved_mains = [
         session.session_jsonl
@@ -1426,7 +1597,7 @@ def _advance_watermark(
 
     advanced = {path: mtime for path, mtime in previous.items() if _retain(path)}
     for session in succeeded:
-        advanced.update(session.source_mtimes)
+        advanced.update(session.watermark_mtimes)
     return advanced
 
 
@@ -1439,6 +1610,9 @@ def _next_empty_record(
     expected: Mapping[str, object],
     agent: str,
     host: str | None,
+    withdrawn_ids: Collection[str] = (),
+    filtered_ids: Collection[str] = (),
+    preserved_ids: Collection[str] = (),
 ) -> dict[str, dict[str, object]]:
     """The next ``empty_sessions.json``: drop what moved on, add what came back empty.
 
@@ -1450,8 +1624,14 @@ def _next_empty_record(
     An unattempted entry another agent or machine recorded (its ``agent`` or
     ``host`` differs; one with no ``agent`` is claude-code's, one with no
     ``host`` an ordinary pass's) is that pass's to judge and is kept as it is.
+
+    ``withdrawn: true`` marks a session whose published artifacts this or an earlier pass
+    removed; it stays until a lake-enabled pass has dropped the session's rows, even after the
+    session's source is gone. ``filtered: true`` marks one a filtered pass withdrew, which an
+    unfiltered pass must not publish over. ``preserved_ids`` are attempted sessions that failed
+    and keep their entry as it is.
     """
-    attempted = set(attempted_ids)
+    attempted = set(attempted_ids) - set(preserved_ids)
     keep = set(keep_ids)
     record = {
         session_id: dict(generation)
@@ -1461,15 +1641,46 @@ def _next_empty_record(
             session_id in keep
             or generation.get("agent", agent) != agent
             or generation.get("host") != host
+            or generation.get("withdrawn") is True
         )
     }
     for session_id in newly_empty:
+        earlier = previous.get(session_id, {})
         record[session_id] = {
             **expected,
             "agent": agent,
             **({} if host is None else {"host": host}),
+            **(
+                {"withdrawn": True}
+                if session_id in withdrawn_ids or earlier.get("withdrawn") is True
+                else {}
+            ),
+            **({"filtered": True} if session_id in filtered_ids else {}),
         }
     return dict(sorted(record.items()))
+
+
+def _settle_withdrawals(
+    record: Mapping[str, Mapping[str, object]],
+    *,
+    keep_ids: Collection[str],
+    agent: str,
+    host: str | None,
+) -> dict[str, dict[str, object]]:
+    """``record`` once the lake has consumed this agent's withdrawals.
+
+    A withdrawn entry whose session has left the source drops; one still around keeps its
+    empty-session entry without the withdrawal flag.
+    """
+    settled: dict[str, dict[str, object]] = {}
+    for session_id, generation in record.items():
+        own = generation.get("agent", agent) == agent and generation.get("host") == host
+        if own and generation.get("withdrawn") is True:
+            if session_id not in keep_ids:
+                continue
+            generation = {k: v for k, v in generation.items() if k != "withdrawn"}  # noqa: PLW2901
+        settled[session_id] = dict(generation)
+    return settled
 
 
 def expected_generation(
@@ -1580,10 +1791,13 @@ def preview_pass(
         ):
             retained[session_id] = meta
     archive = _archive_jobs(retained, expected, force=False, wanted=None)
+    shared_retained = _shared_store_retained_ids(
+        layout, scan.sessions, agent=source_layout.agent.value, host=host
+    )
     scanned_ids = {s.session_id for s in scan.sessions} | scan.unreadable_session_ids
     return PassPreview(
         plan=plan,
-        retained_session_ids=tuple(sorted(retained)),
+        retained_session_ids=tuple(sorted({*retained, *shared_retained})),
         archive_session_ids=tuple(job.session_id for job in archive),
         empty_session_ids=tuple(sorted(sid for sid in empties if sid in scanned_ids)),
         generation_stale_session_ids=tuple(sorted(stale_generation)),
@@ -1807,7 +2021,17 @@ def materialize(
         ),
     )
 
-    live_jobs = tuple(_live_job(session, source_root) for session in plan.to_materialize)
+    live = plan.to_materialize
+    live_jobs = tuple(
+        _live_job(
+            session,
+            source_root,
+            expected=expected,
+            force=force,
+            filtered_empty=previous_empty.get(session.session_id, {}).get(_FILTERED_KEY) is True,
+        )
+        for session in live
+    )
     archive_jobs = (
         _archive_jobs(retained, expected, force=force, wanted=wanted)
         if artifact_filter is None
@@ -1836,14 +2060,29 @@ def materialize(
     empty: list[str] = []
     failures: list[MaterializationFailure] = []
     archived_ok: list[str] = []
+    kept_ids: list[str] = []
+    refused_ids: set[str] = set()
     convert_seconds = 0.0
     artifact_seconds = 0.0
-    for session, outcome in zip(plan.to_materialize, live_outcomes, strict=True):
+    for session, outcome in zip(live, live_outcomes, strict=True):
         if outcome.error is not None:
             logger.warning("materialize: session {} failed: {}", session.session_id, outcome.error)
             failures.append(
                 MaterializationFailure(session_id=session.session_id, error=outcome.error)
             )
+            if outcome.filtered_blocked or previous_empty.get(session.session_id, {}).get(
+                "withdrawn"
+            ):
+                refused_ids.add(session.session_id)
+        elif outcome.retention is not None:
+            kept_ids.append(session.session_id)
+            succeeded.append(session)
+            if outcome.retention.newly_removed:
+                removed_ids = (*removed_ids, session.session_id)
+            if outcome.retention.reconverted:
+                convert_seconds += outcome.convert_seconds
+                artifact_seconds += outcome.artifact_seconds
+                archived_ok.append(session.session_id)
         elif outcome.empty:
             logger.info("materialize: session {} has nothing to convert", session.session_id)
             empty.append(session.session_id)
@@ -1866,14 +2105,11 @@ def materialize(
             artifact_seconds += outcome.artifact_seconds
             archived_ok.append(job.session_id)
 
-    # Published this pass, in plan order: live sessions that wrote artifacts,
-    # then archive re-conversions, then sessions newly marked source-removed
-    # (their meta.json changed). Empty sessions published nothing.
-    empty_ids = set(empty)
-    published = [session.session_id for session in succeeded if session.session_id not in empty_ids]
-    sink_synced, sink_pending, sink_error, sink_seconds = _sync_sink(
-        session_sink, layout, agent=agent, published=[*published, *archived_ok, *removed_ids]
-    )
+    # Newly empty sessions changed the published corpus only if they had artifacts before.
+    unpublished = set(empty).difference(existing_session_dirs)
+    published = [
+        session.session_id for session in succeeded if session.session_id not in unpublished
+    ]
 
     layout.corpus_root.mkdir(parents=True, exist_ok=True)
     write_json_atomic(
@@ -1884,19 +2120,34 @@ def materialize(
             _advance_watermark(previous_watermark, scan, tuple(succeeded), source_root=source_root),
         ),
     )
+    keep_ids = {s.session_id for s in sessions} | scan.unreadable_session_ids
     next_empty = _next_empty_record(
         previous_empty,
-        keep_ids={s.session_id for s in sessions} | scan.unreadable_session_ids,
+        keep_ids=keep_ids,
         attempted_ids={s.session_id for s in plan.to_materialize},
         newly_empty=empty,
         expected=expected,
         agent=agent,
         host=host,
+        withdrawn_ids=set(empty).intersection(existing_session_dirs),
+        filtered_ids=set(empty) if artifact_filter is not None else (),
+        preserved_ids=refused_ids,
     )
+    # The withdrawal record outlives the session's source until a lake pass consumes it.
     if next_empty or layout.empty_sessions_path.exists():
         write_json_atomic(layout.empty_sessions_path, next_empty, indent=2)
 
-    materialized = len(succeeded) - len(empty) + len(archived_ok)
+    sink_synced, sink_pending, sink_error, sink_seconds = _sync_sink(
+        session_sink,
+        layout,
+        agent=agent,
+        published=list(dict.fromkeys((*published, *archived_ok, *removed_ids))),
+    )
+    if session_sink is not None and sink_error is None:
+        settled = _settle_withdrawals(next_empty, keep_ids=keep_ids, agent=agent, host=host)
+        if settled != next_empty:
+            write_json_atomic(layout.empty_sessions_path, settled, indent=2)
+    materialized = len(succeeded) - len(empty) - len(kept_ids) + len(archived_ok)
     report = MaterializationReport(
         materialized_count=materialized,
         up_to_date_count=len(plan.up_to_date),
@@ -1910,7 +2161,12 @@ def materialize(
         rejected_session_ids=scan.rejected_session_ids,
         workers=workers_used,
         empty_session_ids=tuple(empty),
-        retained_count=len(retained),
+        retained_count=len(
+            {
+                *retained,
+                *_shared_store_retained_ids(layout, sessions, agent=agent, host=host),
+            }
+        ),
         archive_session_ids=tuple(archived_ok),
         sink_synced_count=sink_synced,
         sink_pending_session_ids=sink_pending,

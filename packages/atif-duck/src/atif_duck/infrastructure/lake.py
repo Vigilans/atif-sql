@@ -316,11 +316,28 @@ def pending_session_ids(con: duckdb.DuckDBPyConnection, corpus_root: Path) -> tu
     """
     recorded = session_freshness(con.execute(SESSION_FRESHNESS_SQL, [corpus_root.name]).fetchall())
     sessions = corpus_root / "sessions"
-    return tuple(
-        sid
-        for sid in corpus_session_ids(corpus_root)
-        if not is_current(_read_meta(sessions / sid), recorded.get(sid))
-    )
+    current = set(corpus_session_ids(corpus_root))
+    pending = {
+        sid for sid in current if not is_current(_read_meta(sessions / sid), recorded.get(sid))
+    }
+    missing = recorded.keys() - current
+    if missing:
+        import json
+
+        # A missing directory can also be an interrupted artifact swap awaiting repair.
+        try:
+            empty = json.loads((corpus_root / "empty_sessions.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            empty = {}
+        if isinstance(empty, dict):
+            pending.update(
+                sid
+                for sid in missing & empty.keys()
+                if isinstance(empty[sid], dict)
+                and session_id_rejection(sid) is None
+                and not (sessions / sid).is_dir()
+            )
+    return tuple(sorted(pending))
 
 
 def _published_pending(

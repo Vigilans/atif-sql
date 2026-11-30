@@ -51,7 +51,7 @@ class TestAdapterMapping:
         }
 
         def _stub(
-            path: Path, *, include_subagents: bool, archive: object = None
+            path: Path, *, include_subagents: bool, archive: object = None, pointer: bool = False
         ) -> tuple[ConversionResult, LossReport]:
             del path, include_subagents
             return _fake_convert_and_audit(trajectory)
@@ -80,7 +80,7 @@ class TestAdapterMapping:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         def _stub(
-            path: Path, *, include_subagents: bool, archive: object = None
+            path: Path, *, include_subagents: bool, archive: object = None, pointer: bool = False
         ) -> tuple[ConversionResult, LossReport]:
             del path, include_subagents
             return _fake_convert_and_audit({"steps": []}, validation_errors=("step 3: bad shape",))

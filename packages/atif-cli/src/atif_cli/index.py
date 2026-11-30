@@ -19,8 +19,7 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from atif_converter.application.convert_and_audit import convert_and_audit
-from atif_converter.application.convert_codex import convert_codex_and_audit
+from atif_cli.converter_adapter import RealConverter
 from atif_converter.domain.errors import (
     EmptySessionError,
     SourceMutatedDuringConversion,
@@ -72,15 +71,18 @@ class _State:
         return cls(**json.loads(path.read_bytes()))
 
 
-def _convert(source: SessionSource, *, agent: AgentSource) -> IndexSession | str | None:
+def _convert(
+    source: SessionSource, *, converter: RealConverter, root: Path
+) -> IndexSession | str | None:
     main = Path(source.session_jsonl)
     for _ in range(2):
         try:
-            if agent is AgentSource.CODEX:
-                others = [Path(p) for p in source.source_files if p != str(main)]
-                result, report = convert_codex_and_audit(main, source_files=others, pointer=True)
-            else:
-                result, report = convert_and_audit(main, pointer=True)
+            result, report = converter.audit(
+                main,
+                source_files=[Path(p) for p in source.source_files if p != str(main)],
+                confined_root=root,
+                pointer=True,
+            )
         except EmptySessionError:
             return source.session_id
         except SourceMutatedDuringConversion:
@@ -100,7 +102,7 @@ def _convert(source: SessionSource, *, agent: AgentSource) -> IndexSession | str
         report.to_json(),
         {
             "session_id": source.session_id,
-            "agent": agent.value,
+            "agent": converter.agent.value,
             "source_files": source.source_files,
             "source_mtime_ns": source.newest_mtime_ns,
             "source_present": True,
@@ -110,6 +112,8 @@ def _convert(source: SessionSource, *, agent: AgentSource) -> IndexSession | str
 
 
 def _fingerprints(source: SessionSource) -> dict[str, list[int]]:
+    if source.session_stamp is not None:
+        return {source.session_jsonl: [source.newest_mtime_ns, source.session_stamp]}
     marks: dict[str, list[int]] = {}
     for path, mtime in source.source_mtimes.items():
         stat = Path(path).lstat()
@@ -128,7 +132,12 @@ def _job_batches(jobs: list[_Job]) -> Iterator[list[_Job]]:
     batch: list[_Job] = []
     size = 0
     for source, marks in jobs:
-        source_bytes = sum(m[1] for m in marks.values())
+        # A shared database gives us a session revision rather than a per-session byte count.
+        source_bytes = (
+            _BATCH_SOURCE_BYTES
+            if source.session_stamp is not None
+            else sum(m[1] for m in marks.values())
+        )
         if batch and (len(batch) >= _BATCH_SESSIONS or size + source_bytes > _BATCH_SOURCE_BYTES):
             yield batch
             batch = []
@@ -141,7 +150,7 @@ def _job_batches(jobs: list[_Job]) -> Iterator[list[_Job]]:
 def _changes(
     jobs: Sequence[_Job], state: _State, counts: Counter[str], changed: list[str]
 ) -> Iterator[IndexSession | str]:
-    convert = partial(_convert, agent=AgentSource(state.agent))
+    convert = partial(_convert, converter=RealConverter(agent=state.agent), root=Path(state.source))
     workers = min(len(jobs), state.workers)
     with ThreadPoolExecutor(workers) if workers > 1 else nullcontext(None) as pool:
         for group in batched(jobs, max(1, workers), strict=False):
@@ -284,22 +293,29 @@ def run_index(
             else {}
         )
         for config in settings:
-            source = str(config.source_root.resolve())
+            source = config.source_root.resolve()
+            if (
+                config.agent
+                in (AgentSource.COPILOT, AgentSource.HERMES, AgentSource.OPENCLAW, AgentSource.PI)
+                and source != config.source_root.absolute()
+            ):
+                msg = f"expected a source root without symlinks: {config.source_root}"
+                raise ValueError(msg)
             corpus = config.corpus_root.resolve()
             state = _State(
                 config.agent.value,
-                source,
+                str(source),
                 str(corpus),
                 config.materialize_workers,
             )
             path = corpus / "index_state.json"
-            if all_agents and not config.source_root.is_dir() and not path.exists():
+            if all_agents and not config.source_root.exists() and not path.exists():
                 continue
             if path.exists():
                 stored = _State.read(path)
                 if (stored.agent, stored.source, stored.corpus) != (
                     state.agent,
-                    source,
+                    str(source),
                     str(corpus),
                 ):
                     msg = f"index partition {corpus.name!r} already belongs to {stored.source} ({stored.agent})"

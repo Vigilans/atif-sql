@@ -127,7 +127,7 @@ What the drawn edge deliberately compresses:
   `zstandard` (`:22`). Another member imports loguru and pydantic in more files, and atif-duck wins the
   pydantic-settings tie on src line count, so the attribution rule sources those three elsewhere. atif-corpus
   imports `zstandard` in more files than any other member, and `zstandard` is one of the nodes the legend
-  leaves off the diagram. Its own import sites are real: `packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:27-34`
+  leaves off the diagram. Its own import sites are real: `packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:23`
   and `packages/atif-corpus/src/atif_corpus/domain/sessions.py:29`.
 - **harbor is a dev dependency.** Production code builds on harbor 0.26.0's ATIF data classes
   and validator, vendored in `packages/atif-converter/src/atif_converter/domain/atif/`, and imports nothing from harbor itself.

@@ -97,7 +97,7 @@ materialization, taking the watermark and the quiescence policy as data. A sessi
 `generation_stale_session_ids` (its recorded converter or columnar schema differs from this pass's)
 is stale even though no source byte moved.
 
-`packages/atif-corpus/src/atif_corpus/domain/sessions.py:187-246`
+`packages/atif-corpus/src/atif_corpus/domain/sessions.py:217-276`
 
 ### build_structured_provider
 
@@ -180,7 +180,7 @@ class CorpusSettings(BaseSettings):
 
 The `[corpus]` table configures materialization, including the agent and its source and corpus roots. `all_corpora: bool = False` sets the default read scope for `query` and `search`. Set it through `[corpus] all_corpora` or `ATIF_SQL_ALL_CORPORA`.
 
-`packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:100-169`
+`packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:85-154`
 
 ### DomainError
 
@@ -325,7 +325,7 @@ The console-script entry point behind the `atif-sql` command; it replaces loguru
 with WARNING-and-up (`ATIF_SQL_LOG_LEVEL` widens it) so routine reads keep stderr quiet, then hands
 off to the cyclopts app and turns a cyclopts usage error into exit `64`.
 
-`packages/atif-cli/src/atif_cli/app.py:3030-3068`
+`packages/atif-cli/src/atif_cli/app.py:3027-3065`
 
 ### materialize
 
@@ -364,7 +364,7 @@ uses it to install its stderr log sink). The default `1` is the inline path.
 blobs are stored or anything is staged; a pass with one writes no raw source archive or edges and
 stamps `filtered: true`, and a pass without one fails every filtered session it plans.
 
-`packages/atif-corpus/src/atif_corpus/application/materialize.py:1593-1935`
+`packages/atif-corpus/src/atif_corpus/application/materialize.py:1807-2191`
 
 ### MaterializationReport
 
@@ -377,7 +377,7 @@ What one materialization pass did, for logs and the CLI status line. `convert_se
 per-session sum and `workers` the pool size the pass used, so with several workers
 `convert_seconds` can exceed `total_seconds`, the wall clock.
 
-`packages/atif-corpus/src/atif_corpus/application/materialize.py:250-348`
+`packages/atif-corpus/src/atif_corpus/application/materialize.py:251-349`
 
 ### message_prompt
 
@@ -448,7 +448,7 @@ The rule for when a session is settled enough to convert: quiescent once its new
 at least `quiesce_seconds` in the past, an observed rather than announced signal that the writer
 finished.
 
-`packages/atif-corpus/src/atif_corpus/domain/sessions.py:74-118`
+`packages/atif-corpus/src/atif_corpus/domain/sessions.py:101-145`
 
 ### RefusalError
 
@@ -546,7 +546,7 @@ def scan_source_root(
 The sessions found under `source_root`, discarding the per-scan diagnostics that the fuller
 `scan_sources` returns.
 
-`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:597-611`
+`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:892-906`
 
 ### TrajectoryValidationError
 

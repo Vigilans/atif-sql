@@ -9,12 +9,8 @@ factory reads env at CALL time — not import time — so tests and long-lived
 processes that re-point ``CLAUDE_CONFIG_DIR`` observe the new value without
 a module reload.
 
-TWO AGENTS, TWO DEFAULT ROOTS. ``agent`` selects which pair of defaults the
-unset roots take: ``<CLAUDE_CONFIG_DIR>/projects`` for Claude Code,
-``<CODEX_HOME>/sessions`` for Codex, each with its own slugged corpus root so
-one agent's corpus can never overwrite the other's. An EXPLICIT root — passed
-in or set in the env — always wins over the agent default, which is what keeps
-``ATIF_SQL_SOURCE_ROOT`` meaning exactly what it meant before Codex existed.
+Each agent derives its source root from its native configuration and its
+corpus root from the source root's slug. Explicit roots take precedence.
 """
 
 from __future__ import annotations
@@ -35,35 +31,24 @@ from pydantic_settings import (
 from atif_corpus.domain.agents import DEFAULT_AGENT, AgentSource
 from atif_corpus.domain.slug import corpus_slug
 
-
-def _claude_config_root() -> str:
-    """Return Claude Code's config-dir root, honoring ``CLAUDE_CONFIG_DIR``."""
-    return str(Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser())
-
-
-def _default_source_root() -> Path:
-    """Root directory holding per-project session transcript directories."""
-    return Path(_claude_config_root()) / "projects"
-
-
-def _codex_config_root() -> str:
-    """Return Codex CLI's config-dir root, honoring ``CODEX_HOME``.
-
-    ``CODEX_HOME`` is Codex's own variable, not one this workspace invents, so
-    a user who already re-points Codex gets their rollouts discovered with no
-    extra configuration.
-    """
-    return str(Path(os.environ.get("CODEX_HOME", "~/.codex")).expanduser())
-
-
-def _default_codex_source_root() -> Path:
-    """Root directory holding Codex's per-day rollout directories."""
-    return Path(_codex_config_root()) / "sessions"
+_NATIVE_ROOTS = {
+    AgentSource.CLAUDE_CODE: ("CLAUDE_CONFIG_DIR", "~/.claude", "projects"),
+    AgentSource.CODEX: ("CODEX_HOME", "~/.codex", "sessions"),
+    AgentSource.COPILOT: ("COPILOT_HOME", "~/.copilot", ""),
+    AgentSource.HERMES: ("HERMES_HOME", "~/.hermes", ""),
+    AgentSource.OPENCLAW: ("OPENCLAW_STATE_DIR", "~/.openclaw", "agents"),
+    AgentSource.PI: ("PI_CODING_AGENT_DIR", "~/.pi/agent", "sessions"),
+}
 
 
 def agent_source_root(agent: AgentSource) -> Path:
-    """The agent's native transcript directory, honoring its own configuration home."""
-    return _default_codex_source_root() if agent is AgentSource.CODEX else _default_source_root()
+    """Return the transcript root selected by the client's native configuration."""
+    if agent is AgentSource.PI and (session_dir := os.environ.get("PI_CODING_AGENT_SESSION_DIR")):
+        return Path(session_dir).expanduser()
+    variable, default, directory = _NATIVE_ROOTS[agent]
+    if agent is AgentSource.OPENCLAW and (home := os.environ.get("OPENCLAW_HOME")):
+        default = str(Path(home) / ".openclaw")
+    return Path(os.environ.get(variable) or default).expanduser() / directory
 
 
 def _corpus_root_for(source_root: Path) -> Path:
@@ -78,7 +63,7 @@ def _corpus_root_for(source_root: Path) -> Path:
 
 def _default_corpus_root() -> Path:
     """The Claude Code corpus root — the default when no agent is named."""
-    return _corpus_root_for(_default_source_root())
+    return _corpus_root_for(agent_source_root(DEFAULT_AGENT))
 
 
 #: Ceiling on the default pool size. Conversion is CPU-bound and the corpus
@@ -141,7 +126,7 @@ class CorpusSettings(BaseSettings):
     agent: AgentSource = DEFAULT_AGENT
     #: Where raw transcripts live: ``<config>/projects`` for Claude Code,
     #: ``<CODEX_HOME>/sessions`` for Codex.
-    source_root: Path = Field(default_factory=_default_source_root)
+    source_root: Path = Field(default_factory=lambda: agent_source_root(DEFAULT_AGENT))
     #: Where materialized artifacts are written (CONTRACT.md layout root).
     corpus_root: Path = Field(default_factory=_default_corpus_root)
     #: Query and search every registered corpus by default (``ATIF_SQL_ALL_CORPORA``).
@@ -162,7 +147,7 @@ class CorpusSettings(BaseSettings):
             return self
         source_root = self.source_root
         if "source_root" not in self.model_fields_set:
-            source_root = _default_codex_source_root()
+            source_root = agent_source_root(self.agent)
             self.source_root = source_root
         if "corpus_root" not in self.model_fields_set:
             self.corpus_root = _corpus_root_for(source_root)

@@ -103,15 +103,13 @@ class FidelityGap(Enum):
     UUID_NOT_PRESERVED = "uuid_not_preserved"
 
 
-#: Either agent's raw-record taxonomy. ``LossReport.record_counts`` is keyed
-#: by one of these, and ``to_json()`` reads only ``.value``, so a report built
-#: from Codex records serializes to the same shape as a Claude Code one.
-type AnyRecordType = RecordType | CodexRecordType
+type AnyRecordType = RecordType | CodexRecordType | str
+type AnyFidelityGap = FidelityGap | CodexFidelityGap | str
 
-#: Either agent's gap taxonomy. The two enums' values are disjoint (the Codex
-#: members are namespaced ``codex_*``), so a mixed ``gaps_observed`` array
-#: stays unambiguous about which policy each entry came from.
-type AnyFidelityGap = FidelityGap | CodexFidelityGap
+
+def wire_name(label: AnyRecordType | AnyFidelityGap) -> str:
+    """The serialized name of a source record type or fidelity gap."""
+    return label if isinstance(label, str) else label.value
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,16 +157,16 @@ class LossReport:
         """
         return {
             "record_counts": {
-                record_type.value: count
+                wire_name(record_type): count
                 for record_type, count in sorted(
-                    self.record_counts.items(), key=lambda kv: kv[0].value
+                    self.record_counts.items(), key=lambda kv: wire_name(kv[0])
                 )
             },
             "records_total": self.records_total,
             "records_converted": self.records_converted,
             "records_captured": self.records_captured,
             "records_dropped": self.records_dropped,
-            "gaps_observed": sorted(gap.value for gap in self.gaps_observed),
+            "gaps_observed": sorted(wire_name(gap) for gap in self.gaps_observed),
             "subagent_files_found": self.subagent_files_found,
             "subagent_files_convertible": self.subagent_files_convertible,
             "workflow_subagent_files_found": self.workflow_subagent_files_found,

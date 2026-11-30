@@ -87,7 +87,7 @@ The direction of those edges is enforced rather than conventional. `[tool.import
 importing each other (`:611`), and a forbidden contract limiting `atif-analytics` to `atif-models`
 alone among the members (`:616`). `atif-cli` is
 the sole composition root, and it imports its siblings lazily inside command bodies
-(`packages/atif-cli/src/atif_cli/app.py:1003`, `:2228`, `:2440`) so that `atif-sql schema` pays for
+(`packages/atif-cli/src/atif_cli/app.py:1003`, `:2225`, `:2437`) so that `atif-sql schema` pays for
 none of the analytics or vector stack. Failures surface as typed exceptions mapped to stable
 process exit codes at the CLI edge (`packages/atif-cli/src/atif_cli/errors.py:30`).
 
@@ -117,8 +117,8 @@ process exit codes at the CLI edge (`packages/atif-cli/src/atif_cli/errors.py:30
 
 Nodes are the uv workspace members. Every edge is an import confirmed at an import site.
 There is no `atif-corpus` to `atif-converter` edge: the independence contract forbids it, and
-`RealConverter` in `packages/atif-cli/src/atif_cli/converter_adapter.py:82` satisfies
-`ConverterPort` by importing both from the composition root (`:64`, `:69`). `atif-duck`,
+`RealConverter` in `packages/atif-cli/src/atif_cli/converter_adapter.py:72` satisfies
+`ConverterPort` by importing both from the composition root (`:45`, `:56`). `atif-duck`,
 `atif-analytics`, and `atif-embed` exchange data through corpus files on disk, never through an
 import.
 

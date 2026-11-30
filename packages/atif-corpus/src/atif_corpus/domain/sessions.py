@@ -59,10 +59,37 @@ class SessionSource:
     session_jsonl: str
     #: ``{absolute path: epoch-ns mtime}`` for the main file + all side-files.
     source_mtimes: Mapping[str, int]
+    #: Files shared by several sessions, such as a SQLite database or OpenClaw index.
+    shared_files: tuple[str, ...] = ()
+    #: Last activity of this session within a shared SQLite store, when available.
+    session_timestamp_ns: int | None = None
+    #: Revision of the header and visible rows, including rewinds without a new timestamp.
+    session_stamp: int | None = None
+
+    @property
+    def watermark_mtimes(self) -> Mapping[str, int]:
+        """Give each session its own checkpoint for each shared physical source."""
+        if self.session_stamp is not None:
+            return {
+                self.session_jsonl: self.newest_mtime_ns,
+                f"{self.session_jsonl}/revision": self.session_stamp,
+            }
+        if not self.shared_files:
+            return self.source_mtimes
+        return {
+            (
+                f"{self.session_jsonl}/{path.rsplit('/', 1)[-1]}"
+                if path in self.shared_files
+                else path
+            ): mtime
+            for path, mtime in self.source_mtimes.items()
+        }
 
     @property
     def newest_mtime_ns(self) -> int:
         """The most recent write across all of this session's source files."""
+        if self.session_timestamp_ns is not None:
+            return self.session_timestamp_ns
         return max(self.source_mtimes.values())
 
     @property
@@ -157,12 +184,14 @@ def owns_path(session_jsonl: str, path: str) -> bool:
     session's ``source_mtimes``, which :func:`_is_stale` and the watermark's
     retention also consult.
     """
-    if path == session_jsonl:
+    if path == session_jsonl or path.startswith(f"{session_jsonl}/"):
         return True
     thread_id = rollout_thread_id(session_jsonl)
     if thread_id is not None:
         return rollout_thread_id(path) == thread_id
-    stem = session_jsonl.rsplit(".", 1)[0]
+    if not session_jsonl.endswith(".jsonl"):
+        return False
+    stem = session_jsonl.removesuffix(".jsonl")
     return path.startswith(f"{stem}/")
 
 
@@ -176,12 +205,13 @@ def _is_stale(session: SessionSource, watermark: Mapping[str, int]) -> bool:
     counts because the materialized trajectory still embeds the vanished
     file's records.
     """
+    current = session.watermark_mtimes
     recorded = {
         path: mtime
         for path, mtime in watermark.items()
-        if path in session.source_mtimes or owns_path(session.session_jsonl, path)
+        if path in current or owns_path(session.session_jsonl, path)
     }
-    return not diff_source_mtimes(recorded, session.source_mtimes).is_empty
+    return not diff_source_mtimes(recorded, current).is_empty
 
 
 def build_plan(

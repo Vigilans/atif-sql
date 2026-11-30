@@ -87,15 +87,29 @@ class SourceLayout:
 
     agent: AgentSource
     transcript_depth: int
-    has_side_files: bool
+    has_side_files: bool = False
+
+    database_name: str | None = None
+
+    def accepts_directory(self, name: str, depth: int) -> bool:
+        """Which directory names at this zero-based depth can contain transcripts."""
+        if self.agent is AgentSource.COPILOT and depth == 0:
+            return name == "session-state"
+        if self.agent is AgentSource.OPENCLAW and depth == 1:
+            return name == "sessions"
+        if self.agent is AgentSource.PI:
+            return name.startswith("--") and name.endswith("--")
+        return True
 
     def is_transcript(self, name: str) -> bool:
         """Whether a filename in a transcript directory is one of this agent's."""
         if self.agent is AgentSource.CODEX:
             return parse_rollout_name(name) is not None
-        return name.endswith(".jsonl")
+        if self.agent is AgentSource.COPILOT:
+            return name == "events.jsonl"
+        return self.agent is not AgentSource.HERMES and name.endswith(".jsonl")
 
-    def session_id(self, name: str) -> str | None:
+    def session_id(self, name: str, *, parent: str = "") -> str | None:
         """The session id a transcript filename carries, or ``None`` if it carries none.
 
         Claude Code names the file after the session, so the stem IS the id.
@@ -110,6 +124,8 @@ class SourceLayout:
         if self.agent is AgentSource.CODEX:
             parsed = parse_rollout_name(name)
             return None if parsed is None else parsed.thread_id
+        if self.agent is AgentSource.COPILOT:
+            return parent or None
         return name.removesuffix(".jsonl") or None
 
     def session_from_watermark_path(self, source_root: str, path: str) -> tuple[str, str] | None:
@@ -127,22 +143,29 @@ class SourceLayout:
         if not path.startswith(root_prefix):
             return None
         segments = PurePosixPath(path[len(root_prefix) :]).parts
-        if len(segments) <= self.transcript_depth:
+        if self.database_name is not None and (
+            segments[:1] == (self.database_name,) or self.agent is AgentSource.HERMES
+        ):
+            # Database stamps use <db>/<id>. Physical fallback marks append the DB or WAL name.
+            directory = PurePosixPath(source_root)
+            if segments and segments[0] == self.database_name:
+                directory /= self.database_name
+                segments = segments[1:]
+            if segments and segments[1:] in {(), (directory.name,), (f"{directory.name}-wal",)}:
+                return segments[0], str(directory / segments[0])
+        depth = 0 if self.agent is AgentSource.PI and len(segments) == 1 else self.transcript_depth
+        if len(segments) <= depth:
             return None
-        if self.agent is AgentSource.CODEX:
-            # A rollout owns no side-files, and every rollout of a thread
-            # scopes the same watermark entries (``owns_path``), so a recorded
-            # path stands in for its thread's main transcript.
-            session_id = self.session_id(segments[self.transcript_depth])
-            return (session_id, path) if session_id else None
-        # Claude Code: `<project>/<session>.jsonl`, or a side-file under
-        # `<project>/<session>/...`. Either way the second segment names the
-        # session, so the main transcript is derivable from position alone.
-        project, entry = segments[0], segments[1]
-        session_id = entry.removesuffix(".jsonl")
-        if not session_id:
-            return None
-        return session_id, f"{root_prefix}{project}/{session_id}.jsonl"
+        parts = segments[: depth + 1]
+        entry = parts[-1]
+        if self.has_side_files:
+            # A side file under <project>/<id>/ belongs to <project>/<id>.jsonl.
+            session_id = entry.removesuffix(".jsonl")
+            main = PurePosixPath(source_root, *parts[:-1], f"{session_id}.jsonl")
+        else:
+            main = PurePosixPath(source_root, *parts)
+            session_id = self.session_id(entry, parent=main.parent.name)
+        return (session_id, str(main)) if session_id else None
 
 
 #: Claude Code: `<source_root>/<project>/<session>.jsonl` plus a side-file tree
@@ -164,6 +187,10 @@ CODEX_LAYOUT = SourceLayout(
 _LAYOUTS: dict[AgentSource, SourceLayout] = {
     AgentSource.CLAUDE_CODE: CLAUDE_CODE_LAYOUT,
     AgentSource.CODEX: CODEX_LAYOUT,
+    AgentSource.COPILOT: SourceLayout(AgentSource.COPILOT, 2, database_name="session-store.db"),
+    AgentSource.HERMES: SourceLayout(AgentSource.HERMES, 0, database_name="state.db"),
+    AgentSource.OPENCLAW: SourceLayout(AgentSource.OPENCLAW, 2),
+    AgentSource.PI: SourceLayout(AgentSource.PI, 1),
 }
 
 

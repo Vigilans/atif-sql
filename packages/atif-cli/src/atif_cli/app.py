@@ -33,7 +33,7 @@ string per invocation.
 
 Two agents
 ----------
-``convert``, ``materialize`` and ``status`` take ``--agent claude-code|codex``.
+``convert``, ``materialize`` and ``status`` take ``--agent``.
 The flag picks three things at once and they must move together: which
 converter reads a transcript, which discovery layout finds one, and which
 source root and corpus slug the settings default to, so each agent gets its own
@@ -967,10 +967,11 @@ def convert(
     session_jsonl: Path,
     *,
     agent: str | None = None,
+    session_id: str | None = None,
     include_subagents: Annotated[bool, cyclopts.Parameter(negative="--no-subagents")] = True,
     trajectory_out: Path | None = None,
 ) -> None:
-    """Convert one agent transcript (Claude Code session or Codex rollout) to ATIF.
+    """Convert one native transcript or SQLite session to ATIF.
 
     One-shot convert-and-audit (CONTRACT §CLI). With ``--trajectory-out``,
     the ENRICHED trajectory is written there, ``edges.jsonl`` lands next to
@@ -982,13 +983,11 @@ def convert(
     Parameters
     ----------
     session_jsonl
-        Path to the transcript: a Claude Code session
-        (``~/.claude/projects/<proj>/<session>.jsonl``) or a Codex rollout
-        (``~/.codex/sessions/<YYYY>/<MM>/<DD>/rollout-<ts>-<uuid>.jsonl``).
+        Path to the native transcript file or session database.
     agent
-        Which agent wrote it: ``claude-code`` (default) or ``codex``. It
-        selects the harbor adapter, the record taxonomy and the fidelity
-        policy the loss report is written against.
+        Agent that wrote the transcript. Defaults to ``claude-code``.
+    session_id
+        Session to convert from a SQLite database holding multiple sessions.
     include_subagents
         Stage ``<session>/subagents/**.jsonl`` side-files alongside the main
         chain. Claude Code only — a Codex rollout has no side-files, so the
@@ -1000,8 +999,7 @@ def convert(
     Exit codes: 0 ok, 2 empty session, 64 invalid input or unknown agent,
     65 validation, 70 conversion.
     """
-    from atif_converter.application.convert_and_audit import convert_and_audit
-    from atif_converter.application.convert_codex import convert_codex_and_audit
+    from atif_cli.converter_adapter import RealConverter
     from atif_converter.domain.agents import AgentSource
     from atif_converter.domain.errors import (
         DomainError,
@@ -1011,10 +1009,9 @@ def convert(
 
     resolved_agent = _resolve_agent(agent or _env_agent(), AgentSource)
     try:
-        if resolved_agent is AgentSource.CODEX:
-            result, report = convert_codex_and_audit(session_jsonl)
-        else:
-            result, report = convert_and_audit(session_jsonl, include_subagents=include_subagents)
+        result, report = RealConverter(
+            agent=resolved_agent, include_subagents=include_subagents
+        ).audit(session_jsonl, session_id=session_id)
     except InvalidSessionInput as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(EXIT_CODES["invalid_input"]) from exc
@@ -1219,8 +1216,8 @@ def materialize(
     Parameters
     ----------
     agent
-        Which agent's transcripts to discover and convert: ``claude-code``
-        (default) or ``codex``. It selects the discovery layout, the converter,
+        Which agent's transcripts to discover and convert (default ``claude-code``).
+        It selects the discovery layout, the converter,
         and — unless a root is given explicitly — both default roots, so
         ``--agent codex`` alone materializes ``<CODEX_HOME>/sessions`` into its
         own corpus without touching the Claude Code one.
@@ -3080,7 +3077,7 @@ def index(
     force: bool = False,
     fmt: Annotated[OutputFormat, cyclopts.Parameter(name="--format")] = OutputFormat.AUTO,
 ) -> None:
-    """Index current local transcripts for SQL queries. Use --all-agents for both native roots."""
+    """Index current local transcripts for SQL queries. Use --all-agents for every available native root."""
     import duckdb
 
     from atif_cli.index import index_root as configured_root, run_index

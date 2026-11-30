@@ -65,9 +65,9 @@ The limits of this derivation, stated because no index backs it:
   `PLC0415` is off (`pyproject.toml:230`) to satisfy the lean-import assertion at
   `packages/atif-cli/tests/test_lean_import.py:40`, atif-cli's cross-package
   imports sit *inside* command bodies:
-  `packages/atif-cli/src/atif_cli/app.py:1003`,
-  `packages/atif-cli/src/atif_cli/app.py:1287`, and
-  `packages/atif-cli/src/atif_cli/app.py:1647` are all indented. The import graph
+  `packages/atif-cli/src/atif_cli/app.py:1002`,
+  `packages/atif-cli/src/atif_cli/app.py:1284`, and
+  `packages/atif-cli/src/atif_cli/app.py:1644` are all indented. The import graph
   uses `ast.walk`, which descends into function
   bodies, and the reference regex is unanchored, so a deferred import counts as
   an inbound edge.
@@ -179,12 +179,12 @@ intra-module use site is named after the table.
 | `DUCKLAKE_EXTENSION` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:121` | 2026-09-28 |
 | `CLEANUP_GRACE_HOURS` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:150` | 2026-09-28 |
 | `LakeExtensionMissingError` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:178` | 2026-09-28 |
-| `ducklake_extension_installed` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:389` | 2026-09-28 |
-| `RebuildReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:976` | 2026-09-28 |
-| `LakeMismatch` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1411` | 2026-09-28 |
-| `VerifyReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1422` | 2026-09-28 |
-| `LakeStatus` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1524` | 2026-09-28 |
-| `CompactReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1622` | 2026-09-28 |
+| `ducklake_extension_installed` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:406` | 2026-09-28 |
+| `RebuildReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:993` | 2026-09-28 |
+| `LakeMismatch` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1428` | 2026-09-28 |
+| `VerifyReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1439` | 2026-09-28 |
+| `LakeStatus` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1541` | 2026-09-28 |
+| `CompactReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1639` | 2026-09-28 |
 | `DEFAULT_READER_MEMORY_BYTES` | `packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:60` | 2026-09-28 |
 | `STEPS_TABLE` | `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py:52` | 2026-09-28 |
 | `STEP_TEXTS_SQL` | `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py:70` | 2026-09-28 |
@@ -284,12 +284,12 @@ numbers follow it as plain numbers.
   `INFO_SCHEMA_DIGEST`, and `INFO_COLUMNAR_SCHEMA` are the keys of
   `expected_lake_info` at `:406-408`.
 - In `packages/atif-duck/src/atif_duck/infrastructure/lake.py`,
-  `DUCKLAKE_EXTENSION` is bound into the install probe at `:389`;
-  `ducklake_extension_installed` is called at `:400`;
-  `LakeExtensionMissingError` is raised at `:414`; `CLEANUP_GRACE_HOURS` is
-  interpolated into the cleanup call in `_cleanup_old_files` (`:1629`); `RebuildReport`,
-  `VerifyReport`, `LakeStatus`, and `CompactReport` are return types at `:1016`,
-  `:1431`, `:1544`, and `:1645`; `LakeMismatch` annotates `:1409`.
+  `DUCKLAKE_EXTENSION` is bound into the install probe at `:406`;
+  `ducklake_extension_installed` is called at `:417`;
+  `LakeExtensionMissingError` is raised at `:431`; `CLEANUP_GRACE_HOURS` is
+  interpolated into the cleanup call in `_cleanup_old_files` (`:1646`); `RebuildReport`,
+  `VerifyReport`, `LakeStatus`, and `CompactReport` are return types at `:1033`,
+  `:1448`, `:1561`, and `:1662`; `LakeMismatch` annotates `:1426`.
 - `DEFAULT_READER_MEMORY_BYTES` is the reader's fallback memory limit at
   `packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:98`.
 - In `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py`,
@@ -339,7 +339,7 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
   (`SCHEMA_VERSION`),
   `packages/atif-converter/src/atif_converter/domain/edges.py:60`
   (`edge_from_record`),
-  `packages/atif-converter/src/atif_converter/domain/fidelity.py:114`
+  `packages/atif-converter/src/atif_converter/domain/fidelity.py:107`
   (`AnyFidelityGap`), and
   `packages/atif-converter/src/atif_converter/domain/pricing.py:94`
   (`TABLE_FILENAME`).
@@ -347,22 +347,22 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
   (`staged_side_name`) and
   `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:61`
   (`require_transcript_file`).
-- `packages/atif-corpus/src/atif_corpus/application/materialize.py:241`
-  (`MaterializationFailure`) and `:1502` (`PassPreview`).
+- `packages/atif-corpus/src/atif_corpus/application/materialize.py:242`
+  (`MaterializationFailure`) and `:1713` (`PassPreview`).
 - `packages/atif-corpus/src/atif_corpus/domain/layout.py:25`
   (`WATERMARK_FILENAME`) and `:27` (`EMPTY_SESSIONS_FILENAME`), and
   `packages/atif-corpus/src/atif_corpus/domain/watermark.py:26`
   (`SourceDelta`).
 - `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:36`
   (`COMPACT_SEPARATORS`),
-  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:81`
+  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:89`
   (`WATCHED_SIDE_FILE_GLOBS`), and
   `packages/atif-corpus/src/atif_corpus/infrastructure/source_archive.py:51`
   (`ARCHIVE_CODEC`) with `:122` (`read_manifest`).
 
 The rest sit in modules that do declare an `__all__` and are deliberately
 absent from it, which is the module saying they aren't exported:
-`packages/atif-cli/src/atif_cli/app.py:2791` (`search_rows`),
+`packages/atif-cli/src/atif_cli/app.py:2788` (`search_rows`),
 `packages/atif-cli/src/atif_cli/corpus.py:71` (`SessionLayout`) and `:158`
 (`CorpusSlimReport`), and
 `packages/atif-duck/src/atif_duck/infrastructure/lake.py:125`
@@ -459,12 +459,12 @@ write, over every tracked file:
 
 Every real consumer bypasses the facade for the deep module:
 
-- `packages/atif-cli/src/atif_cli/app.py:1911` and
-  `packages/atif-cli/src/atif_cli/app.py:2635-2639` import `register` from
+- `packages/atif-cli/src/atif_cli/app.py:1908` and
+  `packages/atif-cli/src/atif_cli/app.py:2632-2636` import `register` from
   `atif_duck.infrastructure.registry`.
-- `packages/atif-cli/src/atif_cli/app.py:2875`:
+- `packages/atif-cli/src/atif_cli/app.py:2872`:
   `from atif_duck.domain.examples import (...)`.
-- `packages/atif-cli/src/atif_cli/app.py:2973`:
+- `packages/atif-cli/src/atif_cli/app.py:2970`:
   `from atif_duck.domain.catalog import (...)`, which takes `MACRO_SIGNATURES`
   and `VIEW_SCHEMA` with their analytics counterparts.
 - `packages/atif-cli/src/atif_cli/duck_errors.py:27`,

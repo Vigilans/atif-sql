@@ -180,12 +180,14 @@ History:
   root and built-in subagents gain none.
 * 21 — Codex step source ids follow the request's bundle between consecutive
   non-assistant messages, including when several bundles share a request id.
+* 22 — Copilot, Hermes, OpenClaw and Pi conversion emits UTC timestamps for native
+  numeric times and object-valued tool arguments.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-CONVERTER_SCHEMA_VERSION: Final = 21
+CONVERTER_SCHEMA_VERSION: Final = 22
 
 __all__ = ["CONVERTER_SCHEMA_VERSION"]
