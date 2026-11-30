@@ -346,12 +346,12 @@ class TestExamples:
         assert row.status is Status.PASS
         by_agent = {line.partition(": ")[0]: line for line in row.evidence}
         # The Claude Code fixtures call every tool a view reads; what is left empty are the
-        # embeddings no temporary corpus has and the macros that look back from today.
+        # optional search stores and the macros that look back from today.
         assert (
-            "returned rows; 5 returned none, so they say nothing about these sessions"
+            "returned rows; 6 returned none, so they say nothing about these sessions"
             in (by_agent["claude-code"])
         )
-        for name in ("message_embeddings", "semantic_search", "tool_rank"):
+        for name in ("message_embeddings", "semantic_search", "bm25_search", "tool_rank"):
             assert f"`{name}`" in by_agent["claude-code"]
         for name in ("todo_events", "task_creations", "skill_invocations", "images"):
             assert f"`{name}`" not in by_agent["claude-code"]

@@ -184,6 +184,46 @@ class TestMaterializeKeepsTheLakeCurrent:
         assert report["lake_pending"] == 0
         assert not _lake_root().exists()
 
+    @pytest.mark.parametrize("lake", [True, False])
+    def test_materialize_maintains_lexical_search_without_a_catalog(
+        self, source_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], *, lake: bool
+    ) -> None:
+        corpus = tmp_path / "corpus"
+        _materialize(source_root, corpus, capsys, lake=lake)
+        sql = "SELECT session_id FROM bm25_search('hello', 10) ORDER BY session_id"
+        expected = [{"session_id": sid} for sid in (SESSION_A, SESSION_B)]
+        assert _query(sql, corpus, capsys, lake=False) == expected
+        shutil.rmtree(corpus / "fts_lance")
+        assert _materialize(source_root, corpus, capsys, lake=lake)["materialized"] == 0
+        assert _query(sql, corpus, capsys, lake=False) == expected
+        _append_turn(source_root, SESSION_B)
+        _materialize(source_root, corpus, capsys, lake=lake)
+        assert _query(
+            "SELECT session_id FROM bm25_search('thing', 1)", corpus, capsys, lake=False
+        ) == [{"session_id": SESSION_B}]
+        assert not _lake_root().exists()
+
+    def test_materialize_without_lance_stays_offline(
+        self,
+        source_root: Path,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from atif_duck.infrastructure import registry
+
+        def absent(_con: duckdb.DuckDBPyConnection) -> bool:
+            return False
+
+        def forbid_install(_con: duckdb.DuckDBPyConnection) -> str:
+            pytest.fail("offline writer attempted to install Lance")
+
+        monkeypatch.setattr(registry, "lance_extension_installed", absent)
+        monkeypatch.setattr(registry, "install_lance_extension", forbid_install)
+        corpus = tmp_path / "corpus"
+        assert _materialize(source_root, corpus, capsys)["materialized"] == 2
+        assert not (corpus / "fts_lance").exists()
+
     def test_an_incremental_pass_replaces_the_changed_sessions_rows(
         self,
         source_root: Path,

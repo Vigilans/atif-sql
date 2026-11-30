@@ -262,12 +262,13 @@ def fixture_populated() -> frozenset[str]:
 
     Every core example, since those fixtures hold a call of every tool a
     view reads, a subagent, a compaction and an image, except the macros
-    that look back from today: the fixtures are dated, so those return
-    nothing on any later day whatever the views do.
+    that look back from today and the lexical search macro, whose index
+    is optional on an offline machine.
     """
     return (
         frozenset(example.name for example in build_examples() if example.requires == _CORE)
         - _LOOKS_BACK_FROM_TODAY
+        - {"bm25_search"}
     )
 
 

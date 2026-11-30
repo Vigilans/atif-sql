@@ -178,15 +178,25 @@ def sync_index_lake(
     sessions: Iterable[IndexSession | str],
     deleted: Sequence[str],
     transaction: duckdb.DuckDBPyConnection | None = None,
+    install_fts: bool = False,
 ) -> None:
     """Replace changed sessions and remove deleted sessions in one published snapshot."""
-    with index_writer(layout, corpus, source_root, transaction=transaction) as con:
+    changed = list(deleted)
+    with index_writer(
+        layout,
+        corpus,
+        source_root,
+        changed=changed,
+        install_fts=install_fts,
+        transaction=transaction,
+    ) as con:
         if deleted:
             for statement in DELETE_SESSIONS_SQL.values():
                 con.execute(statement, [corpus.name, list(deleted)])
         for batch in batched(sessions, 16, strict=False):
             # A previously populated transcript can now have no convertible records.
             ids = [s if isinstance(s, str) else s.session_id for s in batch]
+            changed.extend(ids)
             for statement in DELETE_SESSIONS_SQL.values():
                 con.execute(statement, [corpus.name, ids])
             populated = [s for s in batch if isinstance(s, IndexSession)]

@@ -741,6 +741,141 @@ class TestQueryStatementGate:
         assert excinfo.value.code == EXIT_CODES["parse_error"]
         assert json.loads(capsys.readouterr().err)["error"]["kind"] == "parse_error"
 
+    def test_lance_path_functions_and_replacement_scans_cannot_bypass_sandbox(
+        self, query_corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """Loading ``lance`` for ``message_embeddings`` must not expose external ``*.lance`` datasets."""
+        import duckdb
+
+        _write_lance_store(query_corpus / "embeddings_lance")
+        secret_ns = tmp_path / "team's lake" / "fts_lance"
+        secret_ns.mkdir(parents=True)
+        with duckdb.connect() as writer:
+            writer.execute("LOAD lance")
+            writer.execute(f"ATTACH {app_module._sql_str(str(secret_ns))} AS ext_fts (TYPE LANCE)")
+            writer.execute("CREATE TABLE ext_fts.main.steps (uuid VARCHAR, text VARCHAR)")
+            writer.execute("INSERT INTO ext_fts.main.steps VALUES ('u-ext', 'topsecretphrase')")
+            writer.execute(
+                "CREATE INDEX step_text ON ext_fts.main.steps(text) USING INVERTED WITH (replace=true)"
+            )
+        secret = secret_ns / "steps.lance"
+        path_literal = app_module._sql_str(str(secret))
+        path_identifier = str(secret).replace('"', '""')
+        for sql, expected in (
+            (f"SELECT * FROM lance_fts({path_literal}, 'text', 'topsecretphrase')", "lance_fts"),
+            (f"SELECT * FROM __lance_scan({path_literal})", "__lance_scan"),
+            (f"SELECT * FROM {path_literal}", "LANCE_PATH"),
+            (f"SELECT 'x' FROM {path_literal}", "LANCE_PATH"),
+            (f"SELECT count(*) FROM {path_literal}", "LANCE_PATH"),
+            (f"CREATE TEMP TABLE t AS SELECT * FROM {path_literal}", "LANCE_PATH"),
+            (f"CREATE TEMP VIEW v AS SELECT * FROM {path_literal}", "LANCE_PATH"),
+            (f'SELECT * FROM "{path_identifier}/"', "LANCE_PATH"),
+            (f"SELECT * FROM (VALUES (1)) t, {path_literal}", "LANCE_PATH"),
+            (f"DESCRIBE {path_literal}", "LANCE_PATH"),
+        ):
+            msg = _expect_refusal(sql, query_corpus, capsys, kind="sandbox_refused")
+            assert expected in msg
+            assert "topsecretphrase" not in msg
+
+        _run_query("SELECT count(*) AS n FROM message_embeddings", query_corpus)
+        assert json.loads(capsys.readouterr().out) == [{"n": 1}]
+        _run_query("SELECT * FROM message_embeddings", query_corpus)
+        assert [row["uuid"] for row in json.loads(capsys.readouterr().out)] == ["u-1"]
+        _run_query("SELECT 'steps.lance' AS literal_ok FROM sessions", query_corpus)
+        assert json.loads(capsys.readouterr().out) == [{"literal_ok": "steps.lance"}]
+
+    def test_local_lance_names_are_allowed(
+        self, query_corpus: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        sql = 'WITH "report.lance" AS (SELECT 1 AS x) SELECT * FROM "report.lance"'
+        _run_query(sql, query_corpus)
+        assert json.loads(capsys.readouterr().out) == [{"x": 1}]
+        _write_lance_store(query_corpus / "embeddings_lance")
+        _run_query(sql, query_corpus)
+        assert json.loads(capsys.readouterr().out) == [{"x": 1}]
+        _run_query("CREATE TEMP VIEW v AS " + sql + "; FROM v", query_corpus)
+        assert json.loads(capsys.readouterr().out) == [{"x": 1}]
+        _run_query(
+            "CREATE TEMP TABLE t AS SELECT trim('x' FROM 'report.lance') AS s; FROM t", query_corpus
+        )
+        assert json.loads(capsys.readouterr().out) == [{"s": "report.lance"}]
+
+        for relation in ("TABLE", "VIEW"):
+            _run_query(
+                f'CREATE TEMP {relation} "report.lance" AS SELECT 1 AS x; FROM "report.lance"',
+                query_corpus,
+            )
+            assert json.loads(capsys.readouterr().out) == [{"x": 1}]
+        _run_query(
+            'CREATE TEMP TABLE IF NOT EXISTS "report.lance" AS SELECT 1 AS x; '
+            'DROP TABLE IF EXISTS unrelated; FROM "report.lance"',
+            query_corpus,
+        )
+        assert json.loads(capsys.readouterr().out) == [{"x": 1}]
+        _run_query(
+            'WITH "REPORT.LANCE" AS (SELECT 1 AS x) SELECT * FROM "report.lance"', query_corpus
+        )
+        assert json.loads(capsys.readouterr().out) == [{"x": 1}]
+        recursive = (
+            'WITH RECURSIVE "r.lance"(n) AS (SELECT 1 UNION ALL '
+            'SELECT n + 1 FROM "R.LANCE" WHERE n < 2) SELECT max(n) AS n FROM "r.lance"'
+        )
+        for statement in (recursive, "CREATE TEMP VIEW v AS " + recursive + "; FROM v"):
+            _run_query(statement, query_corpus)
+            assert json.loads(capsys.readouterr().out) == [{"n": 2}]
+        msg = _expect_refusal(
+            'CREATE TEMP TABLE "report.lance" AS SELECT 1; DROP TABLE "REPORT.LANCE"; FROM "report.lance"',
+            query_corpus,
+            capsys,
+            kind="sandbox_refused",
+        )
+        assert "LANCE_PATH" in msg
+
+    def test_bm25_runs_once_under_lance_sandbox(
+        self,
+        query_corpus: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        from functools import wraps
+
+        import duckdb
+
+        from atif_duck.infrastructure.lake import LakeCorpus, LakeLayout, rebuild_lake
+
+        layout = LakeLayout(tmp_path / "lake")
+        monkeypatch.setenv("ATIF_SQL_LAKE_ROOT", str(layout.root))
+        rebuild_lake(layout, [LakeCorpus(query_corpus, "claude-code")])
+        _write_lance_store(query_corpus / "embeddings_lance")
+        calls = []
+        create = duckdb.DuckDBPyConnection.create_function
+
+        def track(con: Any, name: str, function: Any, *args: Any, **kwargs: Any) -> Any:
+            if name == "_atif_bm25_hits":
+
+                @wraps(function)
+                def counted(term: str, k: int) -> Any:
+                    calls.append((term, k))
+                    return function(term, k)
+
+                return create(con, name, counted, *args, **kwargs)
+            return create(con, name, function, *args, **kwargs)
+
+        monkeypatch.setattr(duckdb.DuckDBPyConnection, "create_function", track)
+        sql = "SELECT uuid FROM bm25_search('qualifying', 1)"
+        _run_query("EXPLAIN " + sql, query_corpus)
+        capsys.readouterr()
+        assert calls == []
+        _run_query(sql, query_corpus)
+        assert json.loads(capsys.readouterr().out) == [{"uuid": "u-1"}]
+        assert calls == [("qualifying", 1)]
+        _run_query(
+            "FROM bm25_search(NULL, 1) UNION ALL FROM bm25_search('qualifying', NULL)", query_corpus
+        )
+        assert json.loads(capsys.readouterr().out) == []
+        assert calls == [("qualifying", 1)]
+
     def test_allowlist_names_real_statement_kinds_and_omits_the_file_facing_ones(self) -> None:
         import duckdb
 

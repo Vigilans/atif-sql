@@ -28,7 +28,7 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI materialize: `packages/atif-cli/src/atif_cli/app.py:958`; report rendered at `:1136`.
+- CLI materialize: `packages/atif-cli/src/atif_cli/app.py:1221`; report rendered at `:1408`.
 - materialize UC: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1577`;
   `read_watermark` at `:375` called from `:1648`, `scan_sources` called at `:1711`, `build_plan` called
   at `:1780`, `_write_session` at `:626` called from `:824`, watermark advanced at `:1812-1816`, report
@@ -77,24 +77,24 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI query: `packages/atif-cli/src/atif_cli/app.py:1491`; `duckdb.connect()` at `:1673`, the lake
-  attached at `:1805` when it holds the corpus, `register` called at `:1688`,
-  `_harden_query_connection` at `:545` called from `:1697`, caller SQL executed at `:1719`, emit at
-  `:1725`.
-- atif_duck register: `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2221`, whose
-  documented order is fixed at `:2241-2249`: `register_raw` `:665` (`register_lake_raw` instead when
-  the lake is attached), `register_views` `:1052`, `register_vss` `:1672`, `register_macros` `:1976`,
+- CLI query: `packages/atif-cli/src/atif_cli/app.py:1500`; `duckdb.connect()` at `:1682`, the lake
+  attached at `:1814` when it holds the corpus, `register` called at `:1697`,
+  `_harden_query_connection` at `:545` called from `:1706`, caller SQL executed at `:1728`, emit at
+  `:1734`.
+- atif_duck register: `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2224`, whose
+  documented order is fixed at `:2244-2252`: `register_raw` `:666` (`register_lake_raw` instead when
+  the lake is attached), `register_views` `:1053`, `register_vss` `:1673`, `register_macros` `:1977`,
   then the authorship surface and the analytics pair.
 - DuckDB in-process: the connection opened by the CLI; the sandbox settings and
-  `lock_configuration` are issued against it at `packages/atif-cli/src/atif_cli/app.py:605-614`.
+  `lock_configuration` are issued against it at `packages/atif-cli/src/atif_cli/app.py:868-877`.
 - corpus artifacts: on the per-session path, session globs read through `read_json` at
-  `packages/atif-duck/src/atif_duck/infrastructure/registry.py:782-797`; the analytics parquets bind
+  `packages/atif-duck/src/atif_duck/infrastructure/registry.py:783-798`; the analytics parquets bind
   through `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`, with the analytics
   macros at `:277`.
 - Lance store: written by atif-embed and read here, both through DuckDB's lance extension;
-  `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1733-1752` loads it and ATTACHes the
-  store (installing it is `install_lance_extension` at `:1656`, behind `atif-sql embed`); the
-  stamped `(model, dim)` identity is read at `:1797` and checked by
+  `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1734-1753` loads it and ATTACHes the
+  store (installing it is `install_lance_extension` at `:1657`, behind `atif-sql embed`); the
+  stamped `(model, dim)` identity is read at `:1798` and checked by
   `packages/atif-duck/src/atif_duck/domain/embedding_guard.py:51`.
 - stdout emitter: `packages/atif-cli/src/atif_cli/output.py:158`; a registration failure routes
   through `packages/atif-cli/src/atif_cli/duck_errors.py:67` instead.
@@ -125,8 +125,8 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI analyze: `packages/atif-cli/src/atif_cli/app.py:1892`; settings resolved at `:1975-1982`,
-  `run_analyze` called at `:1993`.
+- CLI analyze: `packages/atif-cli/src/atif_cli/app.py:2164`; settings resolved at `:2247-2254`,
+  `run_analyze` called at `:2265`.
 - run_analyze: `packages/atif-analytics/src/atif_analytics/application/analyze.py:45`; the
   `stages` list at `:117-124`, each stage invoked at `:145`.
 - CorpusReader: `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:489`,
