@@ -17,10 +17,10 @@ The reader it serves is an engineer or an agent asking how sessions
 actually went: which tools ran, where tokens went, where a session turned into friction.
 
 Users get one installable distribution and one console script,
-`atif-sql = "atif_cli.app:main"` (`pyproject.toml:74`), installed with
+`atif-sql = "atif_cli.app:main"` (`pyproject.toml:75`), installed with
 `uv tool install atif-sql` (`README.md:29`). The command surface is the commands registered
 with `@app.command` in `packages/atif-cli/src/atif_cli/app.py` plus the `cron`, `lake`, and
-`corpus` sub-apps attached at `:104-109`. Nothing here is a server; DuckDB is embedded
+`corpus` sub-apps attached at `:107-112`. Nothing here is a server; DuckDB is embedded
 (`packages/atif-duck/pyproject.toml:21`), as are the SQLite analytics state file and the Lance
 vector store. The commands `analyze` / `embed` / `search` call Amazon Bedrock and spend money
 per invocation (`embed` and `search` run on this machine instead under
@@ -30,7 +30,7 @@ per invocation (`embed` and `search` run on this machine instead under
 ## How the pieces fit
 
 The directories under `packages/` are internal module boundaries, not separate installs
-(`README.md:101`); they are uv workspace members (`pyproject.toml:111`). `atif-converter` owns the
+(`README.md:101`); they are uv workspace members (`pyproject.toml:112`). `atif-converter` owns the
 conversion itself: its converters ported from Harbor under Apache-2.0 and held to parity with Harbor
 0.26.0
 (`packages/atif-converter/src/atif_converter/domain/claude_code_conversion.py`,
@@ -82,12 +82,12 @@ views over the lake, falling back to the per-session artifacts when the lake is 
 doesn't hold the corpus (`packages/atif-duck/src/atif_duck/infrastructure/lake.py`).
 
 The direction of those edges is enforced rather than conventional. `[tool.importlinter]`
-(`pyproject.toml:589`) declares a layers contract for every member except `atif-cli` and
+(`pyproject.toml:590`) declares a layers contract for every member except `atif-cli` and
 `atif-duck`, an independence contract forbidding converter / corpus / duck / models / embed from
-importing each other (`:642`), and a forbidden contract limiting `atif-analytics` to `atif-models`
-alone among the members (`:647`). `atif-cli` is
+importing each other (`:643`), and a forbidden contract limiting `atif-analytics` to `atif-models`
+alone among the members (`:648`). `atif-cli` is
 the sole composition root, and it imports its siblings lazily inside command bodies
-(`packages/atif-cli/src/atif_cli/app.py:766`, `:1911`, `:2123`) so that `atif-sql schema` pays for
+(`packages/atif-cli/src/atif_cli/app.py:769`, `:1972`, `:2184`) so that `atif-sql schema` pays for
 none of the analytics or vector stack. Failures surface as typed exceptions mapped to stable
 process exit codes at the CLI edge (`packages/atif-cli/src/atif_cli/errors.py:30`).
 
@@ -97,8 +97,8 @@ process exit codes at the CLI edge (`packages/atif-cli/src/atif_cli/errors.py:30
 | --- | --- | --- |
 | Language | Python, `requires-python = ">=3.13"` | `packages/atif-cli/pyproject.toml:14` |
 | Toolchain pin | mise, `python = "3.13"` | `mise.toml:32` |
-| Packaging | uv workspace, `members = ["packages/*"]` | `pyproject.toml:111` |
-| Build backend | `hatchling>=1.28.0` for the published wheel, `uv_build>=0.11.14,<0.14` for the member manifests | `pyproject.toml:89`, `packages/atif-cli/pyproject.toml:54` |
+| Packaging | uv workspace, `members = ["packages/*"]` | `pyproject.toml:112` |
+| Build backend | `hatchling>=1.28.0` for the published wheel, `uv_build>=0.11.14,<0.14` for the member manifests | `pyproject.toml:90`, `packages/atif-cli/pyproject.toml:54` |
 | CLI framework | `cyclopts>=5.1.1` | `packages/atif-cli/pyproject.toml:38` |
 | Query engine | `duckdb>=2.0.0,<3` | `packages/atif-duck/pyproject.toml:21` |
 | Lake | DuckLake, through DuckDB's `ducklake` extension, with a DuckDB-file catalog | `packages/atif-duck/src/atif_duck/infrastructure/lake.py` |
@@ -108,9 +108,9 @@ process exit codes at the CLI edge (`packages/atif-cli/src/atif_cli/errors.py:30
 | Dataframes | `polars>=1.40.0` | `packages/atif-embed/pyproject.toml:23` |
 | Validation | `pydantic>=2.13.2` | `packages/atif-converter/pyproject.toml:24` |
 | Logging | `loguru>=0.7.3` | `packages/atif-corpus/pyproject.toml:20` |
-| Lint and format | ruff, `select = ["ALL"]` | `pyproject.toml:215` |
-| Architecture gate | import-linter contracts | `pyproject.toml:589` |
-| Tests | pytest, `testpaths = ["packages/*/tests", "fuzz", "conformance/tests"]` | `pyproject.toml:500` |
+| Lint and format | ruff, `select = ["ALL"]` | `pyproject.toml:216` |
+| Architecture gate | import-linter contracts | `pyproject.toml:590` |
+| Tests | pytest, `testpaths = ["packages/*/tests", "fuzz", "conformance/tests"]` | `pyproject.toml:501` |
 | Definition of done | `mise run check` | `mise.toml:243` |
 
 ## Module map

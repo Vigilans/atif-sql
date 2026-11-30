@@ -2,15 +2,15 @@
 
 The internal modules and their highest-frequency external dependencies. Internal nodes are
 the uv workspace members declared by `[tool.uv.workspace] members = ["packages/*"]`
-(`pyproject.toml:110-111`); external nodes are first-order distributions taken from a member's own
+(`pyproject.toml:111-112`); external nodes are first-order distributions taken from a member's own
 `[project.dependencies]`, never from the installed transitive closure.
 
-The internal direction is enforced rather than conventional. `pyproject.toml:589` declares
-`[tool.importlinter]` over every root package (`:590`), and `mise run lint:imports`
+The internal direction is enforced rather than conventional. `pyproject.toml:590` declares
+`[tool.importlinter]` over every root package (`:591`), and `mise run lint:imports`
 (`mise.toml:172`) is one of the gates `mise run check` depends on (`mise.toml:245-265`). Some of
-those contracts fix the shape drawn here: the `independence` contract at `pyproject.toml:641-644`
+those contracts fix the shape drawn here: the `independence` contract at `pyproject.toml:642-645`
 forbids any import edge among atif_converter, atif_corpus, atif_duck, atif_models, and atif_embed, and
-the `forbidden` contract at `:646-650` allows atif_analytics to import atif_models and nothing else
+the `forbidden` contract at `:647-651` allows atif_analytics to import atif_models and nothing else
 among the members.
 
 ```mermaid
@@ -64,7 +64,7 @@ grepping every `*.py` under `packages/*/src` for a `from X` or `import X` line a
 
 | elided node | importing module | declared at | import site |
 | --- | --- | --- | --- |
-| pytz | none | `packages/atif-duck/pyproject.toml:34` | no import site; DuckDB's own client imports it to materialize TIMESTAMPTZ, per the comment at `:31-33` |
+| pytz | none | `packages/atif-duck/pyproject.toml:35` | no import site; DuckDB's own client imports it to materialize TIMESTAMPTZ, per the comment at `:32-34` |
 | `zstandard` | atif-corpus most often; atif-analytics, atif-converter, atif-duck, and atif-embed too | `packages/atif-corpus/pyproject.toml:23` | `packages/atif-corpus/src/atif_corpus/infrastructure/source_archive.py:39` |
 | `imagesize` | atif-converter | `packages/atif-converter/pyproject.toml:31` | `packages/atif-converter/src/atif_converter/domain/blobs.py:100` |
 
@@ -75,12 +75,12 @@ from a file under the source member's `src/`.
 
 | edge | contract that permits it |
 | --- | --- |
-| atif-cli to atif-analytics | atif-cli is the composition root; it is in neither restrictive contract's restricted set (`pyproject.toml:644`, `:649`) |
+| atif-cli to atif-analytics | atif-cli is the composition root; it is in neither restrictive contract's restricted set (`pyproject.toml:645`, `:650`) |
 | atif-cli to atif-converter | as above; declared `packages/atif-cli/pyproject.toml:34` |
 | atif-cli to atif-corpus | as above; declared `packages/atif-cli/pyproject.toml:35` |
 | atif-cli to atif-duck | as above; declared `packages/atif-cli/pyproject.toml:36` |
 | atif-cli to atif-embed | as above; declared `packages/atif-cli/pyproject.toml:37` |
-| atif-analytics to atif-models | the `forbidden` contract's single permitted edge (`pyproject.toml:646-650`); declared `packages/atif-analytics/pyproject.toml:23` |
+| atif-analytics to atif-models | the `forbidden` contract's single permitted edge (`pyproject.toml:647-651`); declared `packages/atif-analytics/pyproject.toml:23` |
 
 Absences carry meaning too. atif-cli imports atif_models in no source file even though it composes
 everything else; it reaches the model registry through atif-analytics, and its
@@ -105,9 +105,9 @@ on import-site count, then on the member's own src line count, descending.
 | polars | atif-analytics | `packages/atif-analytics/pyproject.toml:25` | `packages/atif-analytics/src/atif_analytics/application/use_cases/classify.py:41` |
 | pydantic | atif-converter | `packages/atif-converter/pyproject.toml:24` | `packages/atif-converter/src/atif_converter/domain/atif/trajectory.py:10` |
 | duckdb | atif-duck | `packages/atif-duck/pyproject.toml:21` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:135` |
-| pydantic-settings | atif-duck | `packages/atif-duck/pyproject.toml:26` | `packages/atif-duck/src/atif_duck/infrastructure/lake_settings.py:15` |
+| pydantic-settings | atif-duck | `packages/atif-duck/pyproject.toml:27` | `packages/atif-duck/src/atif_duck/infrastructure/lake_settings.py:15` |
 | tenacity | atif-models | `packages/atif-models/pyproject.toml:32` | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:34` |
-| pyarrow | atif-duck | `packages/atif-duck/pyproject.toml:30` | `packages/atif-duck/src/atif_duck/infrastructure/columnar.py:320` |
+| pyarrow | atif-duck | `packages/atif-duck/pyproject.toml:31` | `packages/atif-duck/src/atif_duck/infrastructure/columnar.py:320` |
 | anyio | atif-models | `packages/atif-models/pyproject.toml:23` | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:30` |
 | cyclopts | atif-cli | `packages/atif-cli/pyproject.toml:38` | `packages/atif-cli/src/atif_cli/app.py:69` |
 | boto3 | atif-embed | `packages/atif-embed/pyproject.toml:20` | `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:136` |
@@ -143,11 +143,11 @@ What the drawn edge deliberately compresses:
 
 The diagram's external nodes are what a member asks for, and that is a strictly smaller set than what
 `uv sync` installs. The gap includes a web stack this system never runs: harbor, a dev-group
-dependency (`pyproject.toml:163`), lists `fastapi`, `supabase`, and `uvicorn` in its own dependency
+dependency (`pyproject.toml:164`), lists `fastapi`, `supabase`, and `uvicorn` in its own dependency
 block, and `uv sync` installs the dev group by default. No member declares any of them, and
 `grep -rnE "^[[:space:]]*(from|import) +(fastapi|uvicorn|starlette|supabase)(\.| |$)" --include='*.py' packages/`
 returns no matches across every source and test file. atif-sql exposes no HTTP surface; it is one
-console script, `atif-sql = "atif_cli.app:main"` (`pyproject.toml:74`), over a set of
+console script, `atif-sql = "atif_cli.app:main"` (`pyproject.toml:75`), over a set of
 libraries.
 
 Every storage engine in the graph is embedded, so no server node belongs here either: duckdb runs

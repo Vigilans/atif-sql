@@ -51,9 +51,12 @@ separate fields so a caller cannot accidentally treat one as the other.
 from __future__ import annotations
 
 import json
+import os
+import stat
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import IO, TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any, TypedDict
 
 import zstandard
 from loguru import logger
@@ -79,6 +82,17 @@ WATCHED_SIDE_FILE_GLOBS: tuple[str, ...] = ("*.jsonl", "*.meta.json")
 
 #: Shared empty default; a frozen dataclass must not hand out a mutable dict.
 _NO_UNREADABLE: Mapping[str, str] = MappingProxyType[str, str]({})
+
+
+class RolloutHeader(TypedDict):
+    """The two grouping keys from a rollout's first record at this file fingerprint."""
+
+    fingerprint: list[int]
+    thread_id: str | None
+    session_id: str | None
+
+
+type RolloutCache = dict[str, RolloutHeader]
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +157,9 @@ def _mtime_ns(path: Path) -> int | None:
         return None
 
 
-def _session_mtimes(main_jsonl: Path, layout: SourceLayout) -> dict[str, int] | None:
+def _session_mtimes(
+    main_jsonl: Path, layout: SourceLayout, *, confined: bool
+) -> dict[str, int] | None:
     """``{path: mtime_ns}`` for one session, or ``None`` when its main file vanished.
 
     Side-files are the transcripts and ``*.meta.json`` sidecars under the
@@ -151,6 +167,8 @@ def _session_mtimes(main_jsonl: Path, layout: SourceLayout) -> dict[str, int] | 
     simply omitted: the session is still part of the scan, and the missing entry is exactly the staleness signal that makes it
     re-materialize. Raises ``OSError`` when any source could not be stat'd.
     """
+    if confined and not main_jsonl.is_file(follow_symlinks=False):
+        return None
     main_mtime = _mtime_ns(main_jsonl)
     if main_mtime is None:
         return None
@@ -159,9 +177,17 @@ def _session_mtimes(main_jsonl: Path, layout: SourceLayout) -> dict[str, int] | 
     if not layout.has_side_files:
         return mtimes
     side_dir = main_jsonl.parent / main_jsonl.stem
+    if confined and side_dir.is_symlink():
+        msg = f"symlinked session directory {side_dir}"
+        raise PermissionError(msg)
     if side_dir.is_dir():
         watched = {path for pattern in WATCHED_SIDE_FILE_GLOBS for path in side_dir.rglob(pattern)}
         for side_file in sorted(watched):
+            if confined and not side_file.is_file(follow_symlinks=False):
+                # The converter discovers these files again. Omitting only the
+                # symlink here would let conversion read its target.
+                msg = f"non-regular session side file {side_file}"
+                raise PermissionError(msg)
             side_mtime = _mtime_ns(side_file)
             if side_mtime is not None:
                 mtimes[str(side_file)] = side_mtime
@@ -191,7 +217,9 @@ def _list_dir(directory: Path) -> list[Path] | None:
         return None
 
 
-def _transcript_dirs(source_root: Path, layout: SourceLayout) -> tuple[list[Path], list[str]]:
+def _transcript_dirs(
+    source_root: Path, layout: SourceLayout, *, confined: bool
+) -> tuple[list[Path], list[str]]:
     """The directories that hold transcripts, plus every dir that would not list.
 
     Descends exactly ``layout.transcript_depth`` levels, listing each one, so an
@@ -208,7 +236,9 @@ def _transcript_dirs(source_root: Path, layout: SourceLayout) -> tuple[list[Path
             if entries is None:
                 unlistable.append(str(directory))
                 continue
-            next_level.extend(entry for entry in entries if entry.is_dir())
+            next_level.extend(
+                entry for entry in entries if entry.is_dir(follow_symlinks=not confined)
+            )
         level = sorted(next_level)
     return level, unlistable
 
@@ -224,6 +254,8 @@ def _transcripts(transcript_dir: Path, layout: SourceLayout) -> list[Path] | Non
 def scan_sources(
     source_root: Path,
     layout: SourceLayout = CLAUDE_CODE_LAYOUT,
+    *,
+    rollout_cache: RolloutCache | None = None,
 ) -> SourceScan:
     """Discover every session under ``source_root``, separating unreadable and rejected ones.
 
@@ -239,16 +271,19 @@ def scan_sources(
     sessions were never discovered, so only the caller's watermark knows which
     ids they were.
 
-    ``layout`` defaults to Claude Code's shape, which is what every caller
-    predating Codex support meant.
+    Pointer index callers pass their root's ``rollout_cache``. The scan avoids
+    symlinked transcripts and directories and reuses unchanged Codex headers.
     """
-    if not source_root.is_dir():
+    confined = rollout_cache is not None
+    if not source_root.is_dir(follow_symlinks=not confined):
+        if rollout_cache is not None:
+            rollout_cache.clear()
         logger.debug("scan: source root {} does not exist", source_root)
         return SourceScan()
 
-    transcript_dirs, unlistable = _transcript_dirs(source_root, layout)
+    transcript_dirs, unlistable = _transcript_dirs(source_root, layout, confined=confined)
     if layout.agent is AgentSource.CODEX:
-        return _scan_codex(source_root, transcript_dirs, unlistable)
+        return _scan_codex(source_root, transcript_dirs, unlistable, rollout_cache)
 
     sessions: list[SessionSource] = []
     unreadable: dict[str, str] = {}
@@ -282,7 +317,7 @@ def scan_sources(
                 rejected.append(session_id)
                 continue
             try:
-                mtimes = _session_mtimes(main_jsonl, layout)
+                mtimes = _session_mtimes(main_jsonl, layout, confined=confined)
             except OSError as error:
                 logger.warning(
                     "scan: cannot stat sources of session {} ({}); skipping this pass "
@@ -342,13 +377,29 @@ def _first_line(stream: IO[bytes] | zstandard.ZstdDecompressionReader) -> bytes:
     return b"".join(chunks)
 
 
-def _first_record(path: Path) -> dict[str, Any] | None:
+def _first_record(path: Path, *, confined: bool) -> dict[str, Any] | None:
     """The rollout's first JSON record, or ``None`` when it does not parse as one.
 
     Raises ``OSError`` when the file cannot be read, so the caller can tell an
     unreadable rollout from one that records no ids.
     """
-    with path.open("rb") as raw:
+    with ExitStack() as files:
+        if confined:
+            # A client can replace a directory between discovery and this open.
+            absolute = path.absolute()
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            directory = os.open(absolute.anchor, flags | os.O_DIRECTORY)
+            files.callback(os.close, directory)
+            for part in absolute.parts[1:-1]:
+                directory = os.open(part, flags | os.O_DIRECTORY, dir_fd=directory)
+                files.callback(os.close, directory)
+            fd = os.open(absolute.name, flags, dir_fd=directory)
+            raw = files.enter_context(os.fdopen(fd, "rb"))
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                msg = f"non-regular rollout {path}"
+                raise PermissionError(msg)
+        else:
+            raw = files.enter_context(path.open("rb"))
         try:
             if path.name.endswith(".zst"):
                 line = _first_line(zstandard.ZstdDecompressor().stream_reader(raw))
@@ -388,9 +439,10 @@ class _Rollout:
 
 
 def _codex_rollouts(
-    transcript_dirs: list[Path], unlistable: list[str]
+    transcript_dirs: list[Path], unlistable: list[str], cache: RolloutCache | None
 ) -> tuple[list[_Rollout], dict[str, str]]:
     """Every rollout under the day dirs, one per rollout id, plus the unreadable ones."""
+    refreshed: RolloutCache = {}
     by_rollout: dict[str, _Rollout] = {}
     unreadable: dict[str, str] = {}
     for transcript_dir in transcript_dirs:
@@ -407,7 +459,28 @@ def _codex_rollouts(
             if previous is not None and not previous.name.compressed:
                 continue  # the plain form of a rollout wins over its compressed copy
             try:
-                thread_id, session_id = _recorded_ids(_first_record(path))
+                if cache is None:
+                    thread_id, session_id = _recorded_ids(_first_record(path, confined=False))
+                else:
+                    info = path.stat(follow_symlinks=False)
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    key = str(path)
+                    fingerprint = [
+                        info.st_dev,
+                        info.st_ino,
+                        info.st_size,
+                        info.st_mtime_ns,
+                        info.st_ctime_ns,
+                    ]
+                    header = cache.get(key)
+                    if header is None or header["fingerprint"] != fingerprint:
+                        thread_id, session_id = _recorded_ids(_first_record(path, confined=True))
+                        header = RolloutHeader(
+                            fingerprint=fingerprint, thread_id=thread_id, session_id=session_id
+                        )
+                    refreshed[key] = header
+                    thread_id, session_id = header["thread_id"], header["session_id"]
             except OSError as error:
                 logger.warning(
                     "scan: cannot read {} ({}); its session is unreadable this pass "
@@ -428,6 +501,9 @@ def _codex_rollouts(
             by_rollout[name.rollout_id] = _Rollout(
                 path=path, name=name, parent_session=session_id or name.thread_id
             )
+    if cache is not None:
+        cache.clear()
+        cache.update(refreshed)
     return sorted(by_rollout.values(), key=lambda r: str(r.path)), unreadable
 
 
@@ -446,10 +522,13 @@ def _root_session(thread_id: str, parents: dict[str, str]) -> str:
 
 
 def _scan_codex(
-    source_root: Path, transcript_dirs: list[Path], unlistable: list[str]
+    source_root: Path,
+    transcript_dirs: list[Path],
+    unlistable: list[str],
+    cache: RolloutCache | None,
 ) -> SourceScan:
     """The Codex scan: rollouts grouped under the root session that records them."""
-    rollouts, unreadable = _codex_rollouts(transcript_dirs, unlistable)
+    rollouts, unreadable = _codex_rollouts(transcript_dirs, unlistable, cache)
     parents = {r.name.thread_id: r.parent_session for r in rollouts}
     groups: dict[str, list[_Rollout]] = {}
     for rollout in rollouts:

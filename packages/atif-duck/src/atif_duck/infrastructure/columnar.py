@@ -240,7 +240,7 @@ def _member(obj: Mapping[str, Any], key: str) -> str | None:
 _OwnedStep = tuple[str | None, str, Mapping[str, Any]]
 
 
-def _owned_steps(trajectory: Mapping[str, Any], session_id: str) -> Iterator[_OwnedStep]:
+def owned_steps(trajectory: Mapping[str, Any], session_id: str) -> Iterator[_OwnedStep]:
     """Every step of ``trajectory`` and of the trajectories embedded below it.
 
     Each comes with the two context columns the projections read
@@ -315,7 +315,7 @@ def _event_rows(session_id: str, events_jsonl: Path | None) -> Iterator[tuple[st
             yield (session_id, text)
 
 
-def _batches(rows: Iterable[tuple[str | None, ...]], schema: Any) -> Iterator[Any]:
+def string_batches(rows: Iterable[tuple[str | None, ...]], schema: Any) -> Iterator[Any]:
     """Group rows into ``pyarrow.RecordBatch``es of about :data:`_BATCH_BYTES` of text."""
     import pyarrow as pa
 
@@ -323,20 +323,22 @@ def _batches(rows: Iterable[tuple[str | None, ...]], schema: Any) -> Iterator[An
     columns: list[list[str | None]] = [[] for _ in range(width)]
     size = 0
     for row in rows:
-        for index, value in enumerate(row):
-            columns[index].append(value)
-            if value is not None:
-                size += len(value)
-        if size >= _BATCH_BYTES:
+        row_bytes = sum(
+            len(value) if value.isascii() else len(value.encode()) for value in row if value
+        )
+        if columns[0] and size + row_bytes > _BATCH_BYTES:
             yield pa.record_batch(columns, schema=schema)
             columns = [[] for _ in range(width)]
             size = 0
+        for values, value in zip(columns, row, strict=True):
+            values.append(value)
+        size += row_bytes
     # Always emit the tail, even when empty: an empty parquet with the right
     # columns is the correct artifact for a session with no tool calls.
     yield pa.record_batch(columns, schema=schema)
 
 
-def _string_schema(names: Iterable[str]) -> Any:
+def string_schema(names: Iterable[str]) -> Any:
     import pyarrow as pa
 
     return pa.schema([pa.field(name, pa.string()) for name in names])
@@ -566,11 +568,11 @@ class ColumnarArtifactProducer:
     ) -> None:
         session_literal = sql_literal(session_id)
 
-        session_schema = _string_schema(name for name, _ in SESSION_COLUMNS[1:])
+        session_schema = string_schema(name for name, _ in SESSION_COLUMNS[1:])
         session_row = tuple(_member(trajectory, name) for name, _ in SESSION_COLUMNS[1:])
         ColumnarArtifactProducer._write(
             con,
-            _batches([session_row], session_schema),
+            string_batches([session_row], session_schema),
             _session_row_sql(session_literal),
             COLUMNAR_SCHEMAS[SESSION_PARQUET],
             session_dir / SESSION_PARQUET,
@@ -578,10 +580,12 @@ class ColumnarArtifactProducer:
         )
 
         context = ("session_id", TRAJECTORY_KEY, EMBEDDED)
-        steps_schema = _string_schema((*context, *STEP_MEMBERS))
+        steps_schema = string_schema((*context, *STEP_MEMBERS))
         ColumnarArtifactProducer._write(
             con,
-            _batches(_step_rows(session_id, _owned_steps(trajectory, session_id)), steps_schema),
+            string_batches(
+                _step_rows(session_id, owned_steps(trajectory, session_id)), steps_schema
+            ),
             SqlFragment(
                 f"SELECT session_id, {render(step_columns(MEMBER_COLUMNS))} FROM {_SOURCE}"  # noqa: S608  # nosec B608 - projections constants
             ),
@@ -590,10 +594,12 @@ class ColumnarArtifactProducer:
             durable=durable,
         )
 
-        calls_schema = _string_schema((*context, "step_id", "timestamp", "call"))
+        calls_schema = string_schema((*context, "step_id", "timestamp", "call"))
         ColumnarArtifactProducer._write(
             con,
-            _batches(_call_rows(session_id, _owned_steps(trajectory, session_id)), calls_schema),
+            string_batches(
+                _call_rows(session_id, owned_steps(trajectory, session_id)), calls_schema
+            ),
             SqlFragment(
                 "SELECT session_id, "  # noqa: S608  # nosec B608 - projections constants only
                 f"{render(step_key_columns(MEMBER_COLUMNS))}, {render(CALL_COLUMNS)} FROM {_SOURCE}"
@@ -603,11 +609,11 @@ class ColumnarArtifactProducer:
             durable=durable,
         )
 
-        results_schema = _string_schema((*context, "step_id", "timestamp", "res"))
+        results_schema = string_schema((*context, "step_id", "timestamp", "res"))
         ColumnarArtifactProducer._write(
             con,
-            _batches(
-                _result_rows(session_id, _owned_steps(trajectory, session_id)), results_schema
+            string_batches(
+                _result_rows(session_id, owned_steps(trajectory, session_id)), results_schema
             ),
             SqlFragment(
                 "SELECT session_id, "  # noqa: S608  # nosec B608 - projections constants only
@@ -618,10 +624,10 @@ class ColumnarArtifactProducer:
             durable=durable,
         )
 
-        events_schema = _string_schema(("session_id", "ev"))
+        events_schema = string_schema(("session_id", "ev"))
         ColumnarArtifactProducer._write(
             con,
-            _batches(_event_rows(session_id, events_path), events_schema),
+            string_batches(_event_rows(session_id, events_path), events_schema),
             SqlFragment(
                 f"SELECT session_id, {render(EVENT_COLUMNS)} FROM {_SOURCE}"  # noqa: S608  # nosec B608 - projections constants only
             ),

@@ -72,6 +72,7 @@ search on this machine are free.
 
 | Task | Command | Outcome |
 | --- | --- | --- |
+| Query the sessions still on this machine | [`atif-sql index`](docs/reference/cli.md#index) | Builds a local index. Queries read dialogue and tool metadata from the index and fetch tool output and reasoning from the original transcripts on demand. |
 | Keep a history of your Claude Code work | [`atif-sql materialize`](docs/reference/cli.md#materialize) | Saves quiet sessions for later queries and keeps them when source transcripts disappear. Re-runs update changed sessions and those with an older converter generation. |
 | Bring your Codex work into the same analysis workflow | [`atif-sql materialize --agent codex`](docs/reference/cli.md#materialize) | Saves Codex rollouts in a separate corpus with the same query surface as Claude Code. |
 | Inspect or share one conversation as ATIF | [`atif-sql convert <session.jsonl>`](docs/reference/cli.md#convert) | Prints its trajectory and loss report. Add `--trajectory-out` to save the trajectory and adjacent `edges.jsonl` file. |

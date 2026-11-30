@@ -32,21 +32,14 @@ leaves no id
 -----------------------------------------------------------------------------
 Three passes, ordered by how much they can be trusted.
 
-1. **Tool records, by call id.** harbor keeps each Codex ``call_id`` verbatim
-   in ``tool_calls[].tool_call_id``, so a step's tool records are an exact
-   lookup: no ordering assumption, no off-by-one to make, and a step whose
-   call ids match nothing simply gets no tool attribution.
+1. **Tool records, by call id within a bundle.** harbor emits a tool call
+   when its output arrives. Its bundle uses the request id from the call and
+   the message boundary current at the output.
 
-2. **Agent message records, by API call id.** harbor bundles the assistant
-   messages of one model request into one step and stamps that request's id
-   into ``step.extra.api_call_id``. This pass re-derives the same ids from the
-   raw records — the counter advances on a ``token_count`` event that closed a
-   request which produced output, which is harbor's own rule — and attributes
-   each assistant ``message`` record to the step bearing its request id. That
-   is what makes an assistant record with EMPTY text attributable at all: it
-   contributes no text to its step (harbor filters empty parts), so no
-   text-matching walk could ever place it, while its request id places it
-   exactly.
+2. **Agent messages and web searches, by bundle.** Each non-assistant message
+   flushes harbor's open bundles. Between those boundaries, ``api_call_id``
+   identifies a bundle, including its empty assistant messages. The request id
+   advances when a ``token_count`` closes a request that produced output.
 
 3. **User and system message steps, by position.** These carry no id anywhere:
    harbor emits one step per non-assistant message record, in file order, with
@@ -213,14 +206,14 @@ def _source_for_role(role: Any) -> str:
 class _RolloutIndex:
     """Everything the three passes need, derived from the raw records once."""
 
-    #: call_id -> record ids naming it (the call and its output).
-    by_call_id: dict[str, list[str]] = field(default_factory=dict)
-    #: api_call_id -> assistant message / web-search record ids in that request.
-    by_api_call: dict[str, list[str]] = field(default_factory=dict)
+    #: (non-assistant message count, request id, call id) -> call and output records.
+    by_call_id: dict[tuple[int, str, str], list[str]] = field(default_factory=dict)
+    #: (non-assistant message count, request id) -> assistant message and web search records.
+    by_bundle: dict[tuple[int, str], list[str]] = field(default_factory=dict)
     #: Non-assistant message records in file order: (record id, source, message
     #: as the step holds it in JSON).
     non_agent_messages: list[tuple[str, str, _MessageJson]] = field(default_factory=list)
-    #: record id or call_id -> the reasoning record it consumed.
+    #: Record id -> the reasoning record it consumed.
     reasoning_for: dict[str, str] = field(default_factory=dict)
     #: ``compacted`` records seen.
     compaction_count: int = 0
@@ -231,12 +224,9 @@ def _index_rollout(
 ) -> _RolloutIndex:
     """Re-derive harbor's grouping over the raw records, ids attached.
 
-    The ``api_call_id`` counter replicates harbor's exactly: it starts at
-    ``api_call_1``, and a ``token_count`` event advances it only when the
-    request it closes produced model output. Anything that diverges here
-    diverges from the step ids in ``step.extra.api_call_id``, which is what
-    pass 2 joins on — so a mismatch shows up as an unattributed step rather
-    than as a wrong attribution.
+    A ``token_count`` advances the request id only after model output. Each
+    non-assistant message closes all open bundles, including when the next
+    assistant message still carries the same request id.
     """
     index = _RolloutIndex()
     ids = (
@@ -248,10 +238,8 @@ def _index_rollout(
     current_api_call = "api_call_1"
     saw_model_output = False
     pending_reasoning: str | None = None
-    #: call_id -> the api_call id current when the CALL was seen, because
-    #: harbor's normalized event for a tool call is emitted at its OUTPUT and
-    #: carries the call's request id, not the one live at output time.
-    pending_call_api: dict[str, str] = {}
+    pending_calls: dict[str, tuple[str, str]] = {}
+    boundary = 0
 
     for (record, _source_file), record_id in zip(records, ids, strict=True):
         record_type = record.get("type")
@@ -275,33 +263,39 @@ def _index_rollout(
             continue
 
         if _str(item_type) in _REASONING_CONSUMERS and pending_reasoning is not None:
-            key = payload.get("call_id") if "call" in str(item_type) else record_id
-            index.reasoning_for[str(key) if isinstance(key, str) and key else record_id] = (
-                pending_reasoning
-            )
+            index.reasoning_for[record_id] = pending_reasoning
             pending_reasoning = None
 
         if item_type == "message":
             role = payload.get("role")
             source = _source_for_role(role)
             if role == "assistant":
-                index.by_api_call.setdefault(current_api_call, []).append(record_id)
+                index.by_bundle.setdefault((boundary, current_api_call), []).append(record_id)
                 saw_model_output = True
             else:
                 index.non_agent_messages.append((record_id, source, _message_json(payload)))
+                boundary += 1
             continue
 
         if item_type == "web_search_call":
-            index.by_api_call.setdefault(current_api_call, []).append(record_id)
+            index.by_bundle.setdefault((boundary, current_api_call), []).append(record_id)
             saw_model_output = True
             continue
 
         call_id = payload.get("call_id")
         if isinstance(call_id, str) and call_id:
-            index.by_call_id.setdefault(call_id, []).append(record_id)
             if _str(item_type) in {"function_call", "custom_tool_call"}:
-                pending_call_api[call_id] = current_api_call
+                pending_calls[call_id] = (current_api_call, record_id)
                 saw_model_output = True
+            elif _str(item_type) in {"function_call_output", "custom_tool_call_output"}:
+                call = pending_calls.pop(call_id, None)
+                request = call[0] if call else current_api_call
+                tool_ids = index.by_call_id.setdefault((boundary, request, call_id), [])
+                if call:
+                    tool_ids.append(call[1])
+                    # A matched output retains the call's reasoning.
+                    index.reasoning_for.pop(record_id, None)
+                tool_ids.append(record_id)
 
     return index
 
@@ -344,10 +338,8 @@ def _attach(step: dict[str, Any], ids: list[str]) -> None:
         step["extra"] = extra
     existing = extra.get(_SOURCE_UUIDS)
     merged: list[str] = [str(value) for value in existing] if isinstance(existing, list) else []
-    for value in ids:
-        if value not in merged:
-            merged.append(value)
-    extra[_SOURCE_UUIDS] = merged
+    merged.extend(ids)
+    extra[_SOURCE_UUIDS] = list(dict.fromkeys(merged))
 
 
 def enrich_codex_trajectory(
@@ -387,22 +379,24 @@ def enrich_codex_trajectory(
 
     index = _index_rollout(records, record_ids)
 
-    # Passes 1 and 2 — identity. Neither can misattribute: both are lookups.
+    boundary = 0
     for step in steps:
         if not isinstance(step, dict):
             continue
-        attributed: list[str] = []
-        call_ids = sorted(_step_call_ids(step))
-        for call_id in call_ids:
-            attributed.extend(index.by_call_id.get(call_id, ()))
+        if step.get("source") != "agent":
+            boundary += 1
+            continue
         api_call_id = _step_extra(step).get("api_call_id")
-        if isinstance(api_call_id, str):
-            attributed.extend(index.by_api_call.get(api_call_id, ()))
+        if not isinstance(api_call_id, str):
+            continue
+        attributed: list[str] = []
+        for call_id in sorted(_step_call_ids(step)):
+            attributed.extend(index.by_call_id.get((boundary, api_call_id, call_id), ()))
+        attributed.extend(index.by_bundle.get((boundary, api_call_id), ()))
         if step.get("reasoning_content"):
-            for key in (*call_ids, *attributed):
-                reasoning_id = index.reasoning_for.get(key)
-                if reasoning_id is not None and reasoning_id not in attributed:
-                    attributed.append(reasoning_id)
+            attributed += [
+                index.reasoning_for[key] for key in attributed if key in index.reasoning_for
+            ]
         _attach(step, attributed)
 
     # Pass 3 — position, over the non-assistant message steps only.

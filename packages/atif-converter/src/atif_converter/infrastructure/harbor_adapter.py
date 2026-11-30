@@ -100,6 +100,7 @@ def read_session(
     extra_files: Sequence[Path] = (),
     *,
     allow_compressed: bool = False,
+    pointer: bool = False,
 ) -> LoadedSession:
     """Read one session's files once, fingerprinted and parsed in the same pass.
 
@@ -120,6 +121,8 @@ def read_session(
     """
     require_transcript_file(session_jsonl, allow_compressed=allow_compressed)
     try:
+        if pointer:
+            return load_session(session_jsonl, extra_files, pointer=True)
         return load_session(session_jsonl, extra_files)
     except (UnicodeDecodeError, zstandard.ZstdError) as exc:
         msg = f"conversion failed for {session_jsonl}"

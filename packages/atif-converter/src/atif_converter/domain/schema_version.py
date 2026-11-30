@@ -201,12 +201,14 @@ History:
   one emitted at its place in the transcript. Each carries the snapshot's
   uuid in ``extra.source_uuids`` and counts as ``records_converted``. The
   root and built-in subagents gain none.
+* 23 — Codex step source ids follow the request's bundle between consecutive
+  non-assistant messages, including when several bundles share a request id.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-CONVERTER_SCHEMA_VERSION: Final = 22
+CONVERTER_SCHEMA_VERSION: Final = 23
 
 __all__ = ["CONVERTER_SCHEMA_VERSION"]

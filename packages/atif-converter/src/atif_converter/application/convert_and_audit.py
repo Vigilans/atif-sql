@@ -56,6 +56,7 @@ from atif_converter.domain.session_events import (
     claude_session_events,
     session_events_jsonl_lines,
 )
+from atif_converter.domain.source_refs import externalize_refs
 from atif_converter.domain.trajectory_tree import iter_steps, iter_trajectories
 from atif_converter.infrastructure.census import SessionCensus, census_from_snapshot
 from atif_converter.infrastructure.claude_code_converter import (
@@ -243,6 +244,7 @@ def convert_and_audit(
     *,
     include_subagents: bool = True,
     archive: SourceArchiveWriter | None = None,
+    pointer: bool = False,
 ) -> tuple[ConversionResult, LossReport]:
     """Convert ``session_jsonl`` to ATIF and produce its loss accounting.
 
@@ -276,7 +278,7 @@ def convert_and_audit(
             the read and the end of the audit, so the artifacts would not
             describe the session as it stands.
     """
-    loaded = read_session(session_jsonl)
+    loaded = read_session(session_jsonl, pointer=pointer)
     snapshot = loaded.snapshot
     collector = BlobCollector()
     blob_index = extract_claude_code_blobs(
@@ -312,12 +314,15 @@ def convert_and_audit(
     )
     del pairs, loaded, records, events
     _refuse_if_mutated(snapshot, archive)
+    validation_errors = validate_trajectory(enriched)
+    if pointer:
+        externalize_refs(enriched)
 
     enriched_result = ConversionResult(
         trajectory=enriched,
-        validation_errors=validate_trajectory(enriched),
+        validation_errors=validation_errors,
         edges_lines=edges_lines,
         events_lines=events_lines,
-        blobs=collector.blobs,
+        blobs=() if pointer else collector.blobs,
     )
     return enriched_result, report

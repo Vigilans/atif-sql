@@ -54,6 +54,11 @@ def _default_codex_source_root() -> Path:
     return Path(_codex_config_root()) / "sessions"
 
 
+def agent_source_root(agent: AgentSource) -> Path:
+    """The agent's native transcript directory, honoring its own configuration home."""
+    return _default_codex_source_root() if agent is AgentSource.CODEX else _default_source_root()
+
+
 def _corpus_root_for(source_root: Path) -> Path:
     """Materialized corpus root: ``~/.atif-sql/corpus/<slug of source root>``.
 
