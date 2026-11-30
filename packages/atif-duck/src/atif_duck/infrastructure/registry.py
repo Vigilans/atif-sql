@@ -114,6 +114,7 @@ from atif_duck.domain.raw_readers import (
 from atif_duck.domain.session_id import session_id_rejection
 from atif_duck.domain.sql_literal import SqlFragment, sql_literal
 from atif_duck.infrastructure.columnar import ColumnarCoverage, session_has_columnar
+from atif_duck.infrastructure.fts import EMPTY_FTS, register_fts
 from atif_duck.infrastructure.projections import (
     CALL_COLUMNS,
     CONTENT_TEXT_SQL,
@@ -1978,6 +1979,7 @@ def register_macros(
     pricing: dict[str, tuple[float, float]] | None = None,
     *,
     skip_vss: bool = False,
+    fts: SqlFragment = EMPTY_FTS,
 ) -> None:
     """Create the SQL macros declared in the static catalog.
 
@@ -2012,6 +2014,7 @@ def register_macros(
     pricing_rows = _pricing_values_clause(pricing if pricing is not None else DEFAULT_PRICING)
 
     try:
+        con.execute(f"CREATE OR REPLACE MACRO bm25_search(query_text, k) AS TABLE ({fts})")
         # ``ago('14 days')`` -> ``current_timestamp - INTERVAL 14 DAY``.
         # The CAST handles every interval-unit shape DuckDB recognizes.
         con.execute(
@@ -2313,8 +2316,10 @@ def register(
             expected_model=expected_model,
             expected_dim=expected_dim,
         )
-    register_macros(con, pricing=pricing, skip_vss=skip_vss)
+    roots = analytics_roots(corpus_root, lake)
+    fts = register_fts(con, roots, pointer=bool(lake and lake.index_source_roots))
+    register_macros(con, pricing=pricing, skip_vss=skip_vss, fts=fts)
     register_authorship(con)
-    registered = register_analytics(con, *analytics_roots(corpus_root, lake))
+    registered = register_analytics(con, *roots) if roots else set()
     register_analytics_macros(con, registered)
     return sources

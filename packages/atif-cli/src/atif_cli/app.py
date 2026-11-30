@@ -63,6 +63,7 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
@@ -488,6 +489,241 @@ _QUERY_STATEMENT_KINDS: frozenset[str] = frozenset(
 )
 
 
+#: Lance table functions and path scans that open a dataset through Rust's
+#: ``object_store`` rather than DuckDB's ``allowed_paths``. When ``register_vss``
+#: loads the ``lance`` extension on the caller connection, direct calls to these
+#: functions or replacement scans of ``*.lance`` directories are refused before
+#: execution so caller SQL cannot read ``fts_lance/steps.lance`` outside its
+#: corpus scope or outside the registered roots.
+_LANCE_PATH_FUNCTIONS: frozenset[str] = frozenset(
+    {
+        "lance_fts",
+        "lance_vector_search",
+        "lance_hybrid_search",
+        "__lance_scan",
+        "__lance_namespace_scan",
+        "__lance_exec",
+        "__lance_show_auto_cleanup",
+        "__lance_set_auto_cleanup",
+        "__lance_cleanup_old_versions",
+        "__lance_compact_files",
+        "__lance_optimize_index",
+    }
+)
+_TABLE_DIRECT_KEYWORDS: frozenset[str] = frozenset(
+    {"FROM", "JOIN", "DESCRIBE", "SUMMARIZE", "TABLE"}
+)
+_FROM_END_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "ON",
+        "USING",
+        "WHERE",
+        "GROUP",
+        "HAVING",
+        "WINDOW",
+        "QUALIFY",
+        "ORDER",
+        "LIMIT",
+        "OFFSET",
+        "UNION",
+        "INTERSECT",
+        "EXCEPT",
+        "SELECT",
+        "RETURNING",
+        "SET",
+        "VALUES",
+    }
+)
+_DDL_TABLE_PREFIXES: frozenset[str] = frozenset(
+    {"CREATE", "DROP", "ALTER", "TEMP", "TEMPORARY", "REPLACE"}
+)
+
+
+def _unquote_sql_token(text: str) -> str:
+    quote = text[0]
+    if quote in {'"', "'", "`"}:
+        return text[1:-1].replace(quote * 2, quote)
+    if text.startswith(("e'", "E'")):
+        return text[2:-1]
+    if quote == "$" and (end := text.find("$", 1)) >= 0:
+        return text[end + 1 : -end - 1]
+    return text
+
+
+# DuckDB folds only ASCII letters when resolving identifiers, including quoted names.
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _ast_reads_lance(node: Any, relations: frozenset[str]) -> bool:
+    """Find unqualified path relations, including scans folded out of the physical plan."""
+    if isinstance(node, list):
+        return any(_ast_reads_lance(child, relations) for child in node)
+    if not isinstance(node, dict):
+        return False
+    if node.get("type") == "BASE_TABLE":
+        name = str(node["table_name"]).translate(_ASCII_LOWER)
+        return (
+            not node["schema_name"]
+            and not node["catalog_name"]
+            and name.rstrip("/\\").endswith(".lance")
+            and name not in relations
+        )
+    for entry in node.get("cte_map", {}).get("map", []):
+        visible = relations.union([str(entry["key"]).translate(_ASCII_LOWER)])
+        value = entry["value"]
+        recursive = value["query_node"]["type"] == "RECURSIVE_CTE_NODE"
+        if _ast_reads_lance(value, visible if recursive else relations):
+            return True
+        relations = visible
+    return any(
+        _ast_reads_lance(value, relations) for key, value in node.items() if key != "cte_map"
+    )
+
+
+def _tokens_read_lance(tokens: Sequence[tuple[str, str]], local_relations: set[str]) -> bool:
+    """Table slots in DDL/DML, which DuckDB's SELECT serializer does not represent."""
+    depth = 0
+    from_depths: set[int] = set()
+    scalar_from: set[int] = set()
+    ctes: list[set[str]] = [local_relations.copy()]
+    recursive_depths: set[int] = set()
+    body_starts: dict[int, str] = {}
+    cte_bodies: dict[int, str] = {}
+    next_cte = -1
+    for i, (kind, text) in enumerate(tokens):
+        upper = text.upper()
+        prev = tokens[i - 1][1].upper() if i else ""
+        if text == "(":
+            depth += 1
+            body = body_starts.get(i)
+            if body is not None:
+                cte_bodies[depth] = body
+            ctes.append({body} if body is not None and depth - 1 in recursive_depths else set())
+            if prev in {"TRIM", "EXTRACT"}:
+                scalar_from.add(depth)
+        elif text == ")":
+            from_depths.discard(depth)
+            scalar_from.discard(depth)
+            recursive_depths.discard(depth)
+            ctes.pop()
+            if name := cte_bodies.pop(depth, None):
+                ctes[-1].add(name)
+                if i + 1 < len(tokens) and tokens[i + 1][1] == ",":
+                    next_cte = i + 2
+            depth -= 1
+        elif kind == "keyword":
+            if upper == "WITH":
+                next_cte = i + 1
+                if next_cte < len(tokens) and tokens[next_cte][1].upper() == "RECURSIVE":
+                    recursive_depths.add(depth)
+                    next_cte += 1
+                else:
+                    recursive_depths.discard(depth)
+            elif upper == "JOIN" or (upper == "FROM" and depth not in scalar_from):
+                from_depths.add(depth)
+            elif upper in _FROM_END_KEYWORDS and upper not in {"ON", "USING"}:
+                from_depths.discard(depth)
+        elif kind in {"identifier", "string_const"}:
+            name = _unquote_sql_token(text).translate(_ASCII_LOWER)
+            if i == next_cte:
+                j = i + 1
+                if j < len(tokens) and tokens[j][1] == "(":  # Optional CTE column aliases.
+                    while j < len(tokens) and tokens[j][1] != ")":
+                        j += 1
+                    j += 1
+                if [t.upper() for _, t in tokens[j : j + 2]] == ["AS", "("]:
+                    body_starts[j + 1] = name
+            if not name.rstrip("/\\").endswith(".lance") or any(name in scope for scope in ctes):
+                continue
+            if prev == "TABLE" and i > 1 and tokens[i - 2][1].upper() in _DDL_TABLE_PREFIXES:
+                continue
+            if prev == "FROM" and depth in scalar_from:
+                continue
+            if prev in _TABLE_DIRECT_KEYWORDS or (prev == "," and depth in from_depths):
+                return True
+    return False
+
+
+def _plan_reads_lance(nodes: list[dict[str, Any]]) -> bool:
+    return any(
+        node["name"].strip() == "__LANCE_SCAN" or _plan_reads_lance(node["children"])
+        for node in nodes
+    )
+
+
+def _lance_tokens(sql: str) -> list[tuple[str, str]]:
+    import duckdb
+
+    raw = duckdb.tokenize(sql)
+    # DuckDB reports UTF-8 byte offsets, including for quoted and non-ASCII identifiers.
+    encoded = sql.encode()
+    return [
+        (kind.name, encoded[start : raw[i + 1][0] if i + 1 < len(raw) else None].decode().strip())
+        for i, (start, kind) in enumerate(raw)
+        if kind.name != "comment"
+    ]
+
+
+def _update_local_relations(tokens: Sequence[tuple[str, str]], local: set[str]) -> None:
+    words = [text.upper() for _, text in tokens if text != ";"]
+    tokens = [token for token in tokens if token[1] != ";"]
+    if not words:
+        return
+    i = 1
+    if words[0] == "CREATE":
+        if words[i : i + 2] == ["OR", "REPLACE"]:
+            i += 2
+        if words[i : i + 1] in (["TEMP"], ["TEMPORARY"]):
+            i += 1
+        if words[i : i + 1] in (["TABLE"], ["VIEW"]):
+            i += 1
+            if words[i : i + 3] == ["IF", "NOT", "EXISTS"]:
+                i += 3
+            if len(tokens) > i and tokens[i][0] == "identifier" and words[i + 1 : i + 2] != ["."]:
+                local.add(_unquote_sql_token(tokens[i][1]).translate(_ASCII_LOWER))
+    elif words[0] == "DROP" and words[1:2] in (["TABLE"], ["VIEW"]):
+        i = 4 if words[2:4] == ["IF", "EXISTS"] else 2
+        if len(tokens) == i + 1 and tokens[i][0] == "identifier":
+            local.discard(_unquote_sql_token(tokens[i][1]).translate(_ASCII_LOWER))
+        else:
+            local.clear()
+    elif words[0] in {"ALTER", "DROP", "ROLLBACK", "ABORT", "COMMIT", "END", "SET", "USE", "CALL"}:
+        # The set models unqualified names at execution time. Forget names when
+        # a catalog or search-path change makes their resolution uncertain.
+        local.clear()
+
+
+def _refused_lance_reads(
+    con: Any, sql: str, tokens: Sequence[tuple[str, str]], local: set[str]
+) -> list[str]:
+    """Direct Lance path functions and replacement scans in one parser-delimited statement."""
+    import duckdb
+
+    functions = [
+        name
+        for ((kind, text), (_, following)) in pairwise(tokens)
+        if kind == "identifier"
+        and following == "("
+        and (name := _unquote_sql_token(text).lower()) in _LANCE_PATH_FUNCTIONS
+    ]
+    if functions:
+        return functions
+    ast = json.loads(con.execute("SELECT json_serialize_sql(?)", [sql]).fetchone()[0])
+    if (
+        _tokens_read_lance(tokens, local)
+        if ast["error"]
+        else _ast_reads_lance(ast, frozenset(local))
+    ):
+        return ["LANCE_PATH"]
+    # A plan can expose scans introduced at bind time. Later statements in a batch
+    # can depend on local objects the earlier statements have yet to create.
+    try:
+        plan = con.execute("EXPLAIN (FORMAT JSON) " + sql).fetchone()
+    except duckdb.Error:
+        return []
+    return ["LANCE_PATH"] if plan and _plan_reads_lance(json.loads(plan[1])) else []
+
+
 def _refused_statement_kinds(con: Any, sql: str) -> list[str]:
     """Statement kinds in ``sql`` outside :data:`_QUERY_STATEMENT_KINDS`, in order, once each.
 
@@ -502,14 +738,41 @@ def _refused_statement_kinds(con: Any, sql: str) -> list[str]:
     (``UPDATE EXTENSIONS`` is type 29), where 1.5 answered ``???``.
     """
     refused: list[str] = []
-    for statement in con.extract_statements(sql):
+    statements = con.extract_statements(sql)
+    for statement in statements:
         try:
             kind = str(statement.type.name)
         except ValueError:
             kind = "UNKNOWN"
         if kind not in _QUERY_STATEMENT_KINDS and kind not in refused:
             refused.append(kind)
-    return refused
+    if refused:
+        return refused
+    import duckdb
+
+    try:
+        lance_loaded = con.execute(
+            "SELECT 1 FROM duckdb_extensions() WHERE extension_name = 'lance' AND loaded"
+        ).fetchone()
+    except duckdb.PermissionException:
+        # DuckDB 2.0 lists the on-disk extension directory, outside the query grants.
+        # This internal table function is registered only when Lance is loaded.
+        lance_loaded = con.execute(
+            "SELECT 1 FROM duckdb_functions() WHERE internal AND function_name = '__lance_scan'"
+        ).fetchone()
+    if lance_loaded:
+        rows = con.execute(
+            "SELECT table_name FROM duckdb_tables() WHERE schema_name=current_schema() "
+            "AND database_name IN ('temp', current_database()) "
+            "UNION ALL SELECT view_name FROM duckdb_views() WHERE schema_name=current_schema() "
+            "AND database_name IN ('temp', current_database())"
+        ).fetchall()
+        local = {str(name).translate(_ASCII_LOWER) for (name,) in rows}
+        for statement in statements:
+            tokens = _lance_tokens(statement.query)
+            refused.extend(_refused_lance_reads(con, statement.query, tokens, local))
+            _update_local_relations(tokens, local)
+    return list(dict.fromkeys(refused))
 
 
 #: Config options caller SQL may still change after the sandbox locks. Only
@@ -1044,11 +1307,13 @@ def materialize(
         materialize as materialize_use_case,
     )
     from atif_corpus.domain.source_layout import layout_for
+    from atif_duck.infrastructure.fts import fts_needs_sync, sync_materialized_fts
     from atif_duck.infrastructure.lake import DuckLakeSessionSink, LakeLayout
     from atif_duck.infrastructure.lake_settings import LakeSettings
 
     settings = _corpus_settings(source_root, corpus_root, agent)
     lake_settings = LakeSettings()
+    lake_layout = LakeLayout(lake_settings.lake_root)
     source_layout = layout_for(settings.agent)
     session_filter = (
         [s for s in (part.strip() for part in sessions.split(",")) if s]
@@ -1100,7 +1365,8 @@ def materialize(
             worker_setup=_materialize_worker_setup,
             session_sink=(
                 DuckLakeSessionSink(
-                    LakeLayout(lake_settings.lake_root),
+                    lake_layout,
+                    sync_lexical=not scripts,
                     lock_timeout_seconds=lake_settings.lake_lock_timeout_seconds,
                     load_batch_size=lake_settings.lake_load_batch_size,
                     sync_batch_size=lake_settings.lake_sync_batch_size,
@@ -1128,6 +1394,12 @@ def materialize(
             fmt,
         )
         raise SystemExit(EXIT_CODES["suspicious_scan"]) from exc
+    if (
+        not scripts
+        and (not lake or not lake_layout.exists() or report.sink_error)
+        and fts_needs_sync(settings.corpus_root)
+    ):
+        sync_materialized_fts(settings.corpus_root)
     _print_report(report, fmt)
 
 

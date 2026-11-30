@@ -106,6 +106,7 @@ from atif_duck.domain.lake_sessions import SESSION_FRESHNESS_SQL, is_current, se
 from atif_duck.domain.raw_readers import CORPUS_COLUMN
 from atif_duck.domain.session_id import session_id_rejection
 from atif_duck.domain.sql_literal import SqlFragment, sql_literal
+from atif_duck.infrastructure.fts import PointerUpdate, fts_needs_sync, fts_snapshot, sync_fts
 from atif_duck.infrastructure.stored_artifacts import read_bytes, stored_artifact
 
 if TYPE_CHECKING:
@@ -322,15 +323,24 @@ def pending_session_ids(con: duckdb.DuckDBPyConnection, corpus_root: Path) -> tu
     )
 
 
-def _published_pending(layout: LakeLayout, corpus_root: Path) -> tuple[str, ...] | None:
-    """:func:`pending_session_ids` over the published catalog; ``None`` when the lake cannot serve the corpus."""
+def _published_pending(
+    layout: LakeLayout, corpus_root: Path, *, check_fts: bool = False
+) -> tuple[str, ...] | None:
+    """Return pending session ids, or None if the writer must inspect or backfill the lake."""
     import duckdb
+
+    from atif_duck.infrastructure.registry import lance_extension_installed
 
     con = duckdb.connect()
     try:
         if not isinstance(
             attach_lake_for_query(con, layout, corpus_root=corpus_root, all_corpora=False),
             LakeReader,
+        ):
+            return None
+        if check_fts and (
+            layout.catalog_path.stat().st_mtime_ns > layout.reader_catalog_path.stat().st_mtime_ns
+            or (lance_extension_installed(con) and fts_needs_sync(corpus_root, con))
         ):
             return None
         return pending_session_ids(con, corpus_root)
@@ -606,6 +616,17 @@ def _index_schema_mismatches(info: dict[str, str]) -> tuple[str, ...]:
     )
 
 
+def published_fts_needs_sync(layout: LakeLayout, corpus_root: Path) -> bool:
+    """Whether the published pointer catalog needs a lexical backfill on an idle index pass."""
+    from atif_duck.infrastructure.registry import lance_extension_installed
+
+    with _writer_connection(None) as con:
+        if not lance_extension_installed(con):
+            return False
+        _attach(con, layout.reader_catalog_path, layout.data_dir, read_only=True)
+        return fts_needs_sync(corpus_root, con)
+
+
 def index_lake_needs_rebuild(layout: LakeLayout) -> bool:
     """Check the writer and its published copy under the index lock. Refuse durable lakes."""
     if not layout.catalog_path.exists():
@@ -635,7 +656,11 @@ def checkpoint_index_batch(
 
 @contextlib.contextmanager
 def index_transaction(
-    layout: LakeLayout, *, rebuild: bool = False
+    layout: LakeLayout,
+    *,
+    rebuild: bool = False,
+    changed: Mapping[str, Sequence[str]] | None = None,
+    install_fts: bool = False,
 ) -> Generator[duckdb.DuckDBPyConnection]:
     """Publish a transaction of pointer rows under the index lock. A rebuild also replaces its schema."""
     layout.data_dir.mkdir(parents=True, exist_ok=True)
@@ -649,6 +674,7 @@ def index_transaction(
             _create_schema(con, index=True)
         info = _read_info(con)
         stale = _index_schema_mismatches(info)
+        prior = fts_snapshot(con)
         if rebuild:
             # Keep the writer marked stale across batch commits until every partition is ready.
             # Already attached readers retain their catalog and data files.
@@ -668,12 +694,23 @@ def index_transaction(
                 [INDEX_SCHEMA],
             )
         con.execute("COMMIT")
-        if _snapshot_count(con) >= _INDEX_MAINTENANCE_SNAPSHOTS:
+        maintain = _snapshot_count(con) >= _INDEX_MAINTENANCE_SNAPSHOTS
+        if maintain:
             _compact_files(con)
             con.execute(
                 f"CALL ducklake_expire_snapshots({sql_literal(LAKE_ALIAS)}, older_than => now() - INTERVAL {int(CLEANUP_GRACE_HOURS)} HOUR);"
             )
             _cleanup_old_files(con)
+        current = fts_snapshot(con)
+        for name, corpus in _read_corpora(con).items():
+            ids = None if rebuild or changed is None else changed.get(name, [])
+            sync_fts(
+                con,
+                corpus.root,
+                pointer=PointerUpdate(current, ids, prior),
+                maintain=maintain,
+                install=install_fts,
+            )
         _detach(con)
     _publish_reader_catalog(layout)
 
@@ -684,13 +721,15 @@ def index_writer(
     corpus: LakeCorpus,
     source_root: Path,
     *,
+    changed: Sequence[str],
+    install_fts: bool,
     transaction: duckdb.DuckDBPyConnection | None = None,
 ) -> Generator[duckdb.DuckDBPyConnection]:
     """Register a partition in its own transaction or the index-wide rebuild transaction."""
     with (
         contextlib.nullcontext(transaction)
         if transaction is not None
-        else index_transaction(layout)
+        else index_transaction(layout, changed={corpus.name: changed}, install_fts=install_fts)
     ) as con:
         key = INDEX_SOURCE_PREFIX + corpus.name
         root = str(source_root.resolve())
@@ -892,7 +931,7 @@ def _insert_batch(
 
 def _load_corpus(
     con: duckdb.DuckDBPyConnection, corpus: LakeCorpus, *, batch_size: int, staging: Staging
-) -> tuple[LakeCorpus, int]:
+) -> tuple[LakeCorpus, list[str]]:
     """Load a whole corpus in batches; the corpus is registered by the LAST batch's transaction.
 
     The first batch also deletes every row the corpus had, so a corpus a
@@ -900,7 +939,7 @@ def _load_corpus(
     commits the corpus is unregistered and a reader falls back to the
     per-session path for it. Each batch holds one agent's sessions, and the
     corpus is registered with every agent they record. Returns the corpus as
-    registered and how many sessions it holds.
+    registered and the session ids it holds.
     """
     ids = corpus_session_ids(corpus.root)
     groups = _by_agent(corpus.root, ids)
@@ -925,7 +964,7 @@ def _load_corpus(
                 register_at=registered_at if index == len(batches) - 1 else None,
             )
     logger.info("lake: loaded corpus {} ({} session(s))", corpus.name, len(ids))
-    return corpus, len(ids)
+    return corpus, ids
 
 
 # ---------------------------------------------------------------------------
@@ -990,6 +1029,7 @@ def _rebuild_locked(
     batch_size: int,
     memory_limit_bytes: int | None,
     stage_workers: int = 1,
+    sync_lexical: bool = True,
 ) -> RebuildReport:
     """Build a fresh lake beside the old one, then swap it in. Caller holds the lock."""
     started = time.perf_counter()
@@ -1006,13 +1046,13 @@ def _rebuild_locked(
             _attach(con, build.catalog_path, build.data_dir, read_only=False)
             _create_schema(con)
             for corpus in ordered:
-                registered, count = _load_corpus(
+                registered, ids = _load_corpus(
                     con,
                     corpus,
                     batch_size=batch_size,
                     staging=Staging.beside(layout, workers=stage_workers),
                 )
-                loaded.append((registered.name, registered.agent, count))
+                loaded.append((registered.name, registered.agent, len(ids)))
             # A load in batches leaves several small files per partition.
             with _file_maintenance(con):
                 con.execute(f"CALL ducklake_merge_adjacent_files({sql_literal(LAKE_ALIAS)});")
@@ -1023,6 +1063,9 @@ def _rebuild_locked(
                 f"CALL ducklake_cleanup_old_files({sql_literal(LAKE_ALIAS)}, cleanup_all => true);"
             )
             data_files = _count_live_files(con)
+            if sync_lexical:
+                for corpus in ordered:
+                    sync_fts(con, corpus.root)
             _detach(con)
         _publish_reader_catalog(build)
         old = layout.root.with_name(f"{layout.root.name}.old-{os.getpid()}")
@@ -1110,6 +1153,7 @@ class DuckLakeSessionSink:
     stage_workers: int = 1
     #: How many sync calls wrote rows (for tests and the report).
     writes: int = field(default=0)
+    sync_lexical: bool = True
 
     def sync_corpus(self, *, corpus_root: Path, agent: str) -> int:
         """Replace the rows of every pending session of the corpus; return how many sessions were written.
@@ -1125,10 +1169,10 @@ class DuckLakeSessionSink:
         catalog shows nothing pending. Raises on anything else; the next call
         compares again.
         """
-        if not self.layout.exists():
+        if not self.layout.catalog_path.is_file():
             logger.debug("lake: no lake at {}; nothing to sync", self.layout.root)
             return 0
-        if _published_pending(self.layout, corpus_root) == ():
+        if _published_pending(self.layout, corpus_root, check_fts=self.sync_lexical) == ():
             return 0
         corpus = LakeCorpus(root=corpus_root, agent=agent)
         with writer_lock(self.layout, timeout_seconds=self.lock_timeout_seconds):
@@ -1143,6 +1187,7 @@ class DuckLakeSessionSink:
                     batch_size=self.load_batch_size,
                     memory_limit_bytes=self.memory_limit_bytes,
                     stage_workers=self.stage_workers,
+                    sync_lexical=self.sync_lexical,
                 )
                 self.writes += 1
                 return next((n for name, _, n in report.corpora if name == corpus.name), 0)
@@ -1153,19 +1198,26 @@ class DuckLakeSessionSink:
                     _, written = _load_corpus(
                         con, corpus, batch_size=self.load_batch_size, staging=staging
                     )
+                    if self.sync_lexical:
+                        sync_fts(con, corpus.root)
                     _detach(con)
                     _publish_reader_catalog(self.layout)
                     self.writes += 1
-                    return written
+                    return len(written)
                 pending = pending_session_ids(con, corpus.root)
+                if not pending and self.sync_lexical and fts_needs_sync(corpus.root):
+                    sync_fts(con, corpus.root)
                 _detach(con)
+            if not pending:
+                _publish_reader_catalog(self.layout)
             for start in range(0, len(pending), self.sync_batch_size):
-                self._replace(corpus, pending[start : start + self.sync_batch_size])
+                batch = pending[start : start + self.sync_batch_size]
+                self._replace(corpus, batch, final=start + len(batch) == len(pending))
             if pending:
                 self.writes += 1
             return len(pending)
 
-    def _replace(self, corpus: LakeCorpus, session_ids: Sequence[str]) -> None:
+    def _replace(self, corpus: LakeCorpus, session_ids: Sequence[str], *, final: bool) -> None:
         """One transaction per agent replacing ``session_ids``' rows, then publish the reader catalog."""
         with _writer_connection(self.memory_limit_bytes) as con:
             _attach(con, self.layout.catalog_path, self.layout.data_dir, read_only=False)
@@ -1176,6 +1228,8 @@ class DuckLakeSessionSink:
             with _stage_pool(staging) as pooled:
                 for group_agent, group in _by_agent(corpus.root, session_ids).items():
                     _load_batch(con, corpus, group, agent=group_agent, staging=pooled)
+                if final and self.sync_lexical:
+                    sync_fts(con, corpus.root)
             _detach(con)
         _publish_reader_catalog(self.layout)
 
@@ -1215,6 +1269,8 @@ class LakeReader:
     grants: tuple[Path, ...]
     #: The corpora the lake holds.
     corpora: tuple[str, ...]
+    #: Directory containing the storage for this lake.
+    root: Path
     #: Their roots, in corpus-name order: where each corpus's analytics
     #: parquets live, which an every-corpus registration reads from all of.
     corpus_roots: tuple[Path, ...] = ()
@@ -1297,6 +1353,7 @@ def attach_lake_for_query(
         _detach(con)
         return LakeUnavailable(reason)
     return LakeReader(
+        root=layout.root,
         corpus=selected,
         grants=_snapshot_files(con),
         corpora=tuple(sorted(known)),
@@ -1626,6 +1683,10 @@ def compact_lake(
             )
             _cleanup_old_files(con)
             files_after, snapshots_after = _count_live_files(con), _snapshot_count(con)
+            for corpus in _read_corpora(con).values():
+                sync_fts(
+                    con, corpus.root, maintain=True, raw=bool(pending_session_ids(con, corpus.root))
+                )
             _detach(con)
         _publish_reader_catalog(layout)
     return CompactReport(

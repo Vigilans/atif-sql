@@ -31,6 +31,7 @@ from atif_corpus.domain.sessions import SessionSource
 from atif_corpus.domain.source_layout import layout_for
 from atif_corpus.infrastructure.atomic import write_json_atomic
 from atif_corpus.infrastructure.scanner import RolloutCache, scan_sources
+from atif_duck.infrastructure.fts import fts_needs_sync
 from atif_duck.infrastructure.index_lake import IndexSession, sync_index_lake
 from atif_duck.infrastructure.lake import (
     LakeCorpus,
@@ -39,6 +40,7 @@ from atif_duck.infrastructure.lake import (
     index_lake_needs_rebuild,
     index_transaction,
     install_ducklake_extension,
+    published_fts_needs_sync,
 )
 
 if TYPE_CHECKING:
@@ -137,7 +139,7 @@ def _job_batches(jobs: list[_Job]) -> Iterator[list[_Job]]:
 
 
 def _changes(
-    jobs: Sequence[_Job], state: _State, counts: Counter[str]
+    jobs: Sequence[_Job], state: _State, counts: Counter[str], changed: list[str]
 ) -> Iterator[IndexSession | str]:
     convert = partial(_convert, agent=AgentSource(state.agent))
     workers = min(len(jobs), state.workers)
@@ -154,6 +156,7 @@ def _changes(
                 if session is None:
                     continue
                 state.marks[source.session_id] = marks
+                changed.append(source.session_id)
                 counts["empty" if isinstance(session, str) else "indexed"] += 1
                 yield session
 
@@ -165,6 +168,7 @@ def _sync(
     only: set[str] | None,
     force: bool,
     transaction: duckdb.DuckDBPyConnection | None = None,
+    install_fts: bool = False,
 ) -> Counter[str]:
     counts: Counter[str] = Counter(
         dict.fromkeys(
@@ -218,15 +222,21 @@ def _sync(
             counts["up_to_date"] += 1
             continue
         jobs.append((source, mark))
-    if initial or jobs or absent or transaction is not None or not layout.exists():
+    backfill = install_fts and fts_needs_sync(corpus.root)
+    if not backfill and not jobs and not absent and transaction is None and layout.exists():
+        backfill = published_fts_needs_sync(layout, corpus.root)
+    if initial or jobs or absent or transaction is not None or not layout.exists() or backfill:
         # Record every possibly published id before opening the transaction. If killed
         # after catalog publication, the next scan retries or deletes these rows.
         for source, _ in jobs:
             state.marks[source.session_id] = {}
         corpus.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         write_json_atomic(state_path, asdict(state), compact=True)
+        changed = sorted(absent)
         with (
-            nullcontext(transaction) if transaction is not None else index_transaction(layout)
+            nullcontext(transaction)
+            if transaction is not None
+            else index_transaction(layout, changed={corpus.name: changed}, install_fts=install_fts)
         ) as con:
             removed = batched(sorted(absent), _BATCH_SESSIONS, strict=False)
             for i, (batch, deleted) in enumerate(zip_longest(_job_batches(jobs), removed)):
@@ -238,7 +248,7 @@ def _sync(
                     layout,
                     corpus=corpus,
                     source_root=source_root,
-                    sessions=_changes(batch or (), state, counts),
+                    sessions=_changes(batch or (), state, counts, changed),
                     deleted=deleted or (),
                     transaction=con,
                 )
@@ -300,7 +310,9 @@ def run_index(
         if states and not layout.exists():
             install_ducklake_extension()
         with (
-            index_transaction(layout, rebuild=True) if rebuild else nullcontext(None)
+            index_transaction(layout, rebuild=True, install_fts=True)
+            if rebuild
+            else nullcontext(None)
         ) as transaction:
             for state in states.values():
                 total.update(
@@ -310,6 +322,7 @@ def run_index(
                         only=None if rebuild else only,
                         force=force,
                         transaction=transaction,
+                        install_fts=True,
                     )
                 )
         if rebuild:

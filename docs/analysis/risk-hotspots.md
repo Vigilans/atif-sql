@@ -64,7 +64,7 @@ which is why coverage, complexity, and concurrency carry the ranking instead.
 as `CREATE TEMP TABLE` over `read_json` under an explicit strict-projection `columns` filter
 (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:3-20`). Every registration function
 follows a register-or-fail-loud contract: log through `logger.exception` and re-raise on any DDL
-failure (`:62-63`, `:1022-1025`, `:1596-1599`, `:2197-2200`).
+failure (`:62-63`, `:1023-1026`, `:1597-1600`, `:2200-2203`).
 
 **Recent activity.** 12 commits in the 30-day window against a median of 1, so `↑ rising` under the
 mechanical rule, which here measures how often the file was edited, not whether it is
@@ -75,21 +75,21 @@ commits).
 
 **Findings.** More of the workspace's `B608` sites live here than in any other file (28 of 69), each
 carrying a per-line `# nosec B608` that names its interpolation: a module-constant reader or table
-with catalog columns (`:353`, `:428`), a glob or file list the statement binds as a parameter
-(`:795`, `:897`), the corpus name through `sql_literal` (`:1042`), local regex literals (`:1414`),
-an `int()`-coerced width (`:1822`), an int-derived alias (`:1911`), and the pricing rates
-(`:2079`). The file holds no type-checker defect; `_pricing_values_clause` escapes the model name
-through `sql_literal` and coerces both rates with `float()` (`:1945-1972`, specifically `:1969`),
+with catalog columns (`:354`, `:429`), a glob or file list the statement binds as a parameter
+(`:796`, `:898`), the corpus name through `sql_literal` (`:1043`), local regex literals (`:1415`),
+an `int()`-coerced width (`:1823`), an int-derived alias (`:1912`), and the pricing rates
+(`:2082`). The file holds no type-checker defect; `_pricing_values_clause` escapes the model name
+through `sql_literal` and coerces both rates with `float()` (`:1946-1973`, specifically `:1970`),
 because the `pricing` parameter is reachable by an in-process embedding caller even though the CLI
-never passes one, and a `str` rate there would get past the type checkers (`:1962-1967`). Its
-uncovered units sit in `register_views` (`:1024-1571`), `register_macros` (`:1974-2192`),
-`register_vss` (`:1672-1828`), `_gate_session_dirs` (`:549-600`), and `_pricing_values_clause`
+never passes one, and a `str` rate there would get past the type checkers (`:1963-1968`). Its
+uncovered units sit in `register_views` (`:1025-1572`), `register_macros` (`:1975-2195`),
+`register_vss` (`:1673-1829`), `_gate_session_dirs` (`:550-601`), and `_pricing_values_clause`
 itself, although tests drive each of those paths: 14 test files call `register`, which runs
 `register_views` and `register_macros`, seven call `register_vss`, and
 `packages/atif-duck/tests/test_duck_views.py:663` passes a hostile model name through the pricing
 clause. The `register_vss` gap is the one that matters most: the ATTACH-failure arm that degrades
 a Lance directory to an empty-store fallback and logs rather than raising
-(`packages/atif-duck/src/atif_duck/infrastructure/registry.py:1753-1757`) is untested silent
+(`packages/atif-duck/src/atif_duck/infrastructure/registry.py:1754-1758`) is untested silent
 degradation: no test calls `register_vss` on a directory that fails to ATTACH.
 
 ### `atif_analytics.infrastructure.parquet_cache`
@@ -132,17 +132,17 @@ changes.
 
 **Findings.** No `B608` site: the `search` kNN statement in `search_rows` binds the vector, the
 session id, and `k` as parameters and formats only the width `len(query_vector)` and constant
-fragments into `_SEARCH_SQL` (`:2515`, `:2532-2539`). It sets no complexity ratchet: `search` takes
+fragments into `_SEARCH_SQL` (`:2787`, `:2804-2811`). It sets no complexity ratchet: `search` takes
 seven parameters and the widest command, `analyze`, takes 13, while `max-args = 19` sits at
 `atif_corpus.application.materialize.materialize`
 (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1593`). Its uncovered units
 concentrate in the commands that reach outward: `analyze`
-(`packages/atif-cli/src/atif_cli/app.py:1887-2007`), `convert` (`:727-809`), and `status`
-(`:1299-1468`), with a few in `search` (`:2243-2423`) and `main` (`:2754-2787`). `analyze` always
+(`packages/atif-cli/src/atif_cli/app.py:2159-2279`), `convert` (`:990-1072`), and `status`
+(`:1571-1740`), with a few in `search` (`:2515-2695`) and `main` (`:3026-3059`). `analyze` always
 calls Bedrock, and `embed` and `search` do with the default Cohere provider, so the least-covered
 command body in the tree is also the one that spends money; the uncovered region inside `analyze`
 is the settings-override chain that applies the budget ceilings a crontab line depends on
-(`:1970-1984`).
+(`:2242-2256`).
 
 ### `atif_converter.domain.enrichment`
 

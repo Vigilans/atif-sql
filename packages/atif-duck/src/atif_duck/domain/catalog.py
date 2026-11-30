@@ -336,6 +336,7 @@ MACRO_NAMES: tuple[str, ...] = (
     "tool_rank",
     "todo_velocity",
     "subagent_fanout",
+    "bm25_search",
     "semantic_search",
     "skill_rank",
     "skill_source_mix",
@@ -356,6 +357,7 @@ MACRO_SIGNATURES: dict[str, tuple[str, ...]] = {
     "tool_rank": ("last_n_days",),
     "todo_velocity": ("sid",),
     "subagent_fanout": ("sid",),
+    "bm25_search": ("query_text", "k"),
     "semantic_search": ("query_vec", "k"),
     "skill_rank": ("last_n_days",),
     "skill_source_mix": ("last_n_days",),
@@ -572,6 +574,7 @@ TABLE_MACRO_NAMES: frozenset[str] = frozenset(
     {
         "cost_estimate",
         "tool_rank",
+        "bm25_search",
         "semantic_search",
         "skill_rank",
         "skill_source_mix",
@@ -676,6 +679,7 @@ DESCRIPTIONS: dict[str, str] = {
     "tool_rank": "Tool call counts over the last N days, most used first.",
     "todo_velocity": "Completed-to-distinct-subject todo ratio for one session.",
     "subagent_fanout": "Number of Task/Agent subagent launches in one session.",
+    "bm25_search": "Rank matching steps in the selected corpora by BM25 score.",
     "semantic_search": (
         "Top-k nearest steps by cosine over message_embeddings; sim and distance are "
         "the two halves of one metric (distance = 1 - sim). Two-step for text queries: "

@@ -88,6 +88,7 @@ ARG_EXEMPLARS: dict[str, str] = {
     "since_days": "30",
     "last_n_days": "30",
     "k": "10",
+    "query_text": "'frobnicate'",
     "n": "10",
     "label_name": "'correction'",
     "signal_name": "'correction'",

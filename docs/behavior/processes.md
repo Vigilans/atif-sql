@@ -4,20 +4,20 @@ Every process in this system starts as a CLI invocation. There is one console
 script, `atif-sql = "atif_cli.app:main"`
 (`pyproject.toml:75`), and its commands are the complete
 initiator set: the nine `@app.command` sites plus the `cron`, `lake`, and `corpus` sub-apps registered at
-`packages/atif-cli/src/atif_cli/app.py:107-112`. No HTTP route, RPC tool, message
+`packages/atif-cli/src/atif_cli/app.py:108-113`. No HTTP route, RPC tool, message
 handler, or job queue exists to initiate anything else; the only scheduled
 initiators are the crontab lines, one per lane, into `scripts/atif-sql-refresh.sh`. Long-running
 work is in-process async under `anyio` and `asyncio.run`, not a worker.
 
 ## materialize: sync the materialized corpus
 
-Entry point: `packages/atif-cli/src/atif_cli/app.py:953`
+Entry point: `packages/atif-cli/src/atif_cli/app.py:1216`
 
 1. Resolve `CorpusSettings` and wire the pass: `--source-root` given without
    `--corpus-root` re-derives the corpus root from the overridden source's slug
    so re-pointing the source cannot overwrite another corpus, and the CLI hands
    in the wall clock plus the harbor and converter version pins alongside
-   `RealConverter` behind `ConverterPort` (`:676-677`, `:1072-1090`,
+   `RealConverter` behind `ConverterPort` (`:939-940`, `:1337-1355`,
    `packages/atif-cli/src/atif_cli/converter_adapter.py:82`).
 2. Sweep `.staging/`: an entry whose `tmp-<pid>` owner is a dead pid is crash
    debris and is removed, while a live pid belongs to a concurrent pass and is
@@ -71,11 +71,11 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:953`
 - `packages/atif-corpus/src/atif_corpus/domain/layout.py:62`
 - `packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:93`
 - `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:51`
-- `packages/atif-cli/src/atif_cli/app.py:817`
+- `packages/atif-cli/src/atif_cli/app.py:1080`
 
 ## convert: one session to ATIF plus a loss audit
 
-Entry point: `packages/atif-cli/src/atif_cli/app.py:727`
+Entry point: `packages/atif-cli/src/atif_cli/app.py:990`
 
 1. Reject a path that is not an existing `.jsonl` file (or a Codex `.jsonl.zst`)
    before the fingerprint snapshot reads anything, which the CLI maps to exit 64:
@@ -116,7 +116,7 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:727`
    (`mutated_files`).
 7. Re-validate the enriched trajectory, and write it plus `edges.jsonl`
    beside it or stream the trajectory to stdout; a validation error exits 65:
-   `packages/atif-cli/src/atif_cli/app.py:789-809`.
+   `packages/atif-cli/src/atif_cli/app.py:1052-1072`.
 
 Per file that is two opens, one parse and two hash passes; the converter and
 the audit never read the session separately.
@@ -131,15 +131,15 @@ the audit never read the session separately.
 
 ## analyze: orchestrate the analytics stages
 
-Entry point: `packages/atif-cli/src/atif_cli/app.py:1887`
+Entry point: `packages/atif-cli/src/atif_cli/app.py:1896`
 
 1. Resolve `AnalyticsSettings`, reusing the corpus-root resolution the other
    commands share, then let `--max-sessions` and `--max-cost-usd` override the
-   env ceilings so a crontab line carries its spend cap visibly (`:1981-1984`).
+   env ceilings so a crontab line carries its spend cap visibly (`:2253-2256`).
    `--llm-only` is accepted and dropped, since every stage is an LLM stage.
 2. Open the lake's session source when the lake holds the corpus, else warn
    once and read the files (`--no-lake` forces the files):
-   `packages/atif-cli/src/atif_cli/app.py:2010`. Build one `CorpusReader` over
+   `packages/atif-cli/src/atif_cli/app.py:2282`. Build one `CorpusReader` over
    it, shared by every stage: the steps memo is the expensive part and every
    stage walks the same sessions
    (`packages/atif-analytics/src/atif_analytics/application/analyze.py:74`,
@@ -156,7 +156,7 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:1887`
 5. Emit the per-stage summary carrying `budget_exhausted` and, on a real run,
    `llm_spent_usd`:
    `packages/atif-analytics/src/atif_analytics/application/analyze.py:166-168`,
-   `packages/atif-cli/src/atif_cli/app.py:2007`.
+   `packages/atif-cli/src/atif_cli/app.py:2279`.
 
 ### Related
 
@@ -233,11 +233,11 @@ turns, the main-chain user steps whose author is `human`.
 
 ## embed: backfill step embeddings into the Lance store
 
-Entry point: `packages/atif-cli/src/atif_cli/app.py:2074`
+Entry point: `packages/atif-cli/src/atif_cli/app.py:2346`
 
 1. Refuse a real run with no scope: without `--limit`, `--all`, or
    `--dry-run` the command exits 64, so a mistyped invocation cannot start a
-   full backfill (`:2184`).
+   full backfill (`:2456`).
 2. Resolve the Lance URI from `EmbedSettings`, defaulting to
    `<corpus_root>/embeddings_lance` (`<corpus_root>/embeddings_lance_gemma`
    under the `gemma` provider)
@@ -300,34 +300,34 @@ deletes) the ones no step names (`packages/atif-embed/src/atif_embed/application
 - `packages/atif-embed/src/atif_embed/domain/ports.py:65`
 - `packages/atif-embed/src/atif_embed/domain/ports.py:89`
 - `packages/atif-embed/src/atif_embed/domain/errors.py:29`
-- `packages/atif-cli/src/atif_cli/app.py:2221`
+- `packages/atif-cli/src/atif_cli/app.py:2493`
 
 ## query: one SQL statement over the catalog
 
-Entry point: `packages/atif-cli/src/atif_cli/app.py:1486`
+Entry point: `packages/atif-cli/src/atif_cli/app.py:1495`
 
 1. Short-circuit `--examples` to the examples listing without opening DuckDB;
-   a missing statement emits a classified parse error and exits 64 (`:1619-1633`).
+   a missing statement emits a classified parse error and exits 64 (`:1628-1642`).
 2. Resolve the corpus root and the expected embedder identity, then open an
-   in-memory DuckDB connection (`:1654-1668`).
+   in-memory DuckDB connection (`:1663-1677`).
 3. Attach the lake when it exists, its schema is current, and it holds the
    corpus: every raw relation is then a view over the lake's tables scoped to
    that corpus, and nothing loads before the statement runs
-   (`packages/atif-cli/src/atif_cli/app.py:1800`,
-   `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1312`). Otherwise
+   (`packages/atif-cli/src/atif_cli/app.py:1809`,
+   `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1351`). Otherwise
    warn once and register the raw readers over the contract layout (trajectory rows come
    from `read_parquet` for sessions with current columnar artifacts and from
    `read_json` for the rest, unioned per surface),
    gating trajectory, edges, and loss on `meta.json` presence so a torn session
    directory contributes nothing to any view:
-   `packages/atif-duck/src/atif_duck/infrastructure/registry.py:665`.
+   `packages/atif-duck/src/atif_duck/infrastructure/registry.py:666`.
 4. Create the core views, then bind `message_embeddings` over the Lance store
    guard-before-bind: a store written by another provider raises rather than
-   returning numerically valid garbage cosine scores (`:1052`, `:1672`).
+   returning numerically valid garbage cosine scores (`:1053`, `:1673`).
 5. Create the macros and the authorship views (`user_steps`, `human_turns`,
    `session_outcomes`), then the analytics views and analytics macros over the
    analytics parquets, which bind against both the parquets and the base views
-   (`:1976`, `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`).
+   (`:1977`, `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`).
 6. Harden the connection in a fixed order (the memory cap, thread count and
    private spill directory were set before step 3, since registration is what
    needs them): a directory allowlist holding only the spill area, a file
@@ -346,7 +346,7 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:1486`
 
 ### Related
 
-- `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2221`
+- `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2224`
 - `packages/atif-duck/src/atif_duck/domain/catalog.py:59`
 - `packages/atif-duck/src/atif_duck/domain/embedding_guard.py:51`
 - `packages/atif-cli/src/atif_cli/output.py:206`
@@ -354,49 +354,49 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:1486`
 
 ## search: semantic top-k over step embeddings
 
-Entry point: `packages/atif-cli/src/atif_cli/app.py:2304`
+Entry point: `packages/atif-cli/src/atif_cli/app.py:2576`
 
 1. Resolve the corpus root, the Lance URI, and the expected model and
-   dimension from `EmbedSettings` (`:2391-2407`,
+   dimension from `EmbedSettings` (`:2663-2679`,
    `packages/atif-embed/src/atif_embed/infrastructure/settings.py:139`).
 2. Attach the lake as `query` does (or fall back to the per-session
    artifacts with a warning), then register the full catalog on a fresh
    in-memory connection; a registration failure or a provider mismatch leaves
    through the classified-error path (a provider mismatch exits 65):
-   `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2221`,
+   `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2224`,
    `packages/atif-cli/src/atif_cli/duck_errors.py:67`. `--all-corpora` scopes
    the steps to every corpus the lake holds and binds `message_embeddings`
    over each corpus's store (`register_vss_stores`).
 3. Count `message_embeddings` before embedding anything: an empty or absent store exits 2 with the
    backfill hint instead of returning an empty result that reads like "no
-   matches" (`packages/atif-cli/src/atif_cli/app.py:2438`). A store on disk
+   matches" (`packages/atif-cli/src/atif_cli/app.py:2710`). A store on disk
    that no installed lance extension can read exits 78 before the count
-   (`:2423-2436`). When the count is 0, a store directory whose Lance
+   (`:2695-2708`). When the count is 0, a store directory whose Lance
    dataset the extension can't open exits 78 too, naming the store,
    because it binds as an empty table and embedding into it can't help
-   (`:2438-2456`).
+   (`:2710-2728`).
 4. Embed the query text with the selected provider: Cohere `search_query`
    float mode by default (Cohere forces float for queries even when documents
    were stored int8), or EmbeddingGemma 2's `SearchQuery` prompt:
    `packages/atif-embed/src/atif_embed/application/embed.py:286`,
    `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:401`.
 5. Bind the query vector, the optional session filter, and `k` as parameters
-   rather than interpolating them: `packages/atif-cli/src/atif_cli/app.py:2528-2531`.
+   rather than interpolating them: `packages/atif-cli/src/atif_cli/app.py:2800-2803`.
 6. Order by `array_cosine_distance` ascending with a `LIMIT`, which DuckDB runs
    as an exact top-k over a full scan of the Lance table (no vector index is
    read); cosine is the only magnitude-invariant choice against int8-cast
-   document vectors whose magnitudes run into the thousands (`:2510`).
+   document vectors whose magnitudes run into the thousands (`:2782`).
 7. Join back to `steps` on the first entry of `source_uuids` for a
    200-character snippet, selecting cosine similarity as the reported score
-   (`:2502-2508`).
+   (`:2774-2780`).
 8. Emit uuid, session id, snippet, and similarity (plus `corpus` under
    `--all-corpora`); a DuckDB error classifies to
-   its own exit code (`:2480-2484`,
+   its own exit code (`:2752-2756`,
    `packages/atif-cli/src/atif_cli/output.py:132`).
 
 ### Related
 
-- `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1672`
+- `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1673`
 - `packages/atif-duck/src/atif_duck/domain/embedding_guard.py:51`
 - `packages/atif-cli/src/atif_cli/errors.py:30`
 
@@ -457,20 +457,20 @@ Entry point: `scripts/atif-sql-refresh.sh:195`
 - `scripts/atif-sql-refresh-selftest.sh:143`
 - `scripts/atif-sql-refresh-selftest.sh:663`
 - `packages/atif-cli/src/atif_cli/cron.py:47`
-- `packages/atif-cli/src/atif_cli/app.py:107`
+- `packages/atif-cli/src/atif_cli/app.py:108`
 
 ## Minor flows
 
-- status: entry at `packages/atif-cli/src/atif_cli/app.py:1300`. Read-only
+- status: entry at `packages/atif-cli/src/atif_cli/app.py:1572`. Read-only
   freshness report: scans source mtimes and replays the same pure plan
   `materialize` would build, generation staleness included, without converting anything, so its stale,
   up-to-date, and live counts are exactly what a pass would do
   (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1521`).
-- examples: entry at `packages/atif-cli/src/atif_cli/app.py:2557`. Derives one
+- examples: entry at `packages/atif-cli/src/atif_cli/app.py:2829`. Derives one
   runnable example per view and macro from the static catalog and filters by
   `--category` and `--requires`; an unknown value exits 64
-  (`packages/atif-duck/src/atif_duck/domain/examples.py:202`).
-- schema: entry at `packages/atif-cli/src/atif_cli/app.py:2680`. Dumps the
+  (`packages/atif-duck/src/atif_duck/domain/examples.py:203`).
+- schema: entry at `packages/atif-cli/src/atif_cli/app.py:2952`. Dumps the
   core and analytics view schemas and macro signatures, each with its
   `requires` value, from the static catalog with no DuckDB import and no
   connection (`packages/atif-duck/src/atif_duck/domain/catalog.py:59`).
@@ -480,7 +480,7 @@ Entry point: `scripts/atif-sql-refresh.sh:195`
 - cron status: entry at `packages/atif-cli/src/atif_cli/cron.py:207`. Probes
   each lane's flock nonblocking, so the probe perturbs nothing, and parses the
   last completion and last skip per lane out of the refresh log (`:133`, `:97`).
-- main: entry at `packages/atif-cli/src/atif_cli/app.py:2754`. Replaces
+- main: entry at `packages/atif-cli/src/atif_cli/app.py:3026`. Replaces
   loguru's default DEBUG sink with WARNING-and-up (`ATIF_SQL_LOG_LEVEL` widens
   it) so routine reads keep stderr quiet, then hands control to cyclopts.
 

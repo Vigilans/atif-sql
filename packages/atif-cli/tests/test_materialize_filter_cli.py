@@ -143,6 +143,7 @@ class TestEveryAction:
         meta = json.loads((session_dir / "meta.json").read_text())
         assert meta["filtered"] is True
         assert "source_archive" not in meta
+        assert not (tmp_path / "corpus" / "fts_lance").exists()
         assert not (session_dir / "source").exists()
         assert not (session_dir / "edges.jsonl.zst").exists()
         assert _query(tmp_path, capsys, "SELECT count(*) AS n FROM messages") == [{"n": 0}]

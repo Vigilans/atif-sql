@@ -76,7 +76,7 @@ Derives the full example inventory from the static catalogs in a fixed order (co
 view, analytics views, then core macros, the VSS macro, analytics macros), so the CLI listing and the
 JSON array are deterministic across runs.
 
-`packages/atif-duck/src/atif_duck/domain/examples.py:202-263`
+`packages/atif-duck/src/atif_duck/domain/examples.py:203-264`
 
 ### build_plan
 
@@ -305,6 +305,7 @@ MACRO_SIGNATURES: dict[str, tuple[str, ...]] = {
     "tool_rank": ("last_n_days",),
     "todo_velocity": ("sid",),
     "subagent_fanout": ("sid",),
+    "bm25_search": ("query_text", "k"),
     "semantic_search": ("query_vec", "k"),
     "skill_rank": ("last_n_days",),
     "skill_source_mix": ("last_n_days",),
@@ -315,7 +316,7 @@ MACRO_SIGNATURES: dict[str, tuple[str, ...]] = {
 Hand-maintained parameter names for every core macro, kept static because DuckDB's
 `duckdb_functions()` returns NULL `parameters` for table macros and cannot recover them at runtime.
 
-`packages/atif-duck/src/atif_duck/domain/catalog.py:351-363`
+`packages/atif-duck/src/atif_duck/domain/catalog.py:352-365`
 
 ### main
 
@@ -327,7 +328,7 @@ The console-script entry point behind the `atif-sql` command; it replaces loguru
 with WARNING-and-up (`ATIF_SQL_LOG_LEVEL` widens it) so routine reads keep stderr quiet, then hands
 off to the cyclopts app and turns a cyclopts usage error into exit `64`.
 
-`packages/atif-cli/src/atif_cli/app.py:2754-2787`
+`packages/atif-cli/src/atif_cli/app.py:3026-3059`
 
 ### materialize
 
@@ -487,7 +488,7 @@ each session that has no current per-session parquet into TEMP tables, so the co
 per connection and a caller should reuse one connection per process. With `lake`, the raw relations
 are views over the lake's tables and nothing loads eagerly.
 
-`packages/atif-duck/src/atif_duck/infrastructure/registry.py:2221-2320`
+`packages/atif-duck/src/atif_duck/infrastructure/registry.py:2224-2325`
 
 ### run_analyze
 
