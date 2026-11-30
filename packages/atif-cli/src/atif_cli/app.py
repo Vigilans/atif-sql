@@ -8,10 +8,10 @@ Those five may never import each other, so every cross-package seam (the
 ConverterPort adapter, the clock, version pins, the DuckDB connection) is
 wired here, per docs/CONTRACT.md §CLI.
 
-The twelve registered commands — nine ``@app.command`` functions plus the
-``cron``, ``lake`` and ``corpus`` sub-apps:
+The thirteen registered commands include ten functions and the ``cron``, ``lake`` and ``corpus`` sub-apps:
 
 * ``convert``      one-shot convert+audit for a single session JSONL
+* ``index``        refresh the local pointer index over current transcripts
 * ``materialize``  sync the materialized corpus (RealConverter behind the port)
 * ``status``       corpus freshness — read-only, fast
 * ``query``        SQL over the atif-duck views/macros with classified errors
@@ -85,6 +85,9 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
     from atif_corpus.application.materialize import MaterializationReport
+    from atif_corpus.infrastructure.settings import CorpusSettings
+    from atif_duck.infrastructure.dereference import DereferenceWarnings
+    from atif_duck.infrastructure.lake import LakeReader
     from atif_embed.infrastructure.settings import EmbedSettings
 
 app = cyclopts.App(
@@ -1519,6 +1522,12 @@ def query(
     why. ``--all-corpora`` has no per-session fallback and exits 78
     (``lake_unavailable``) without a usable lake.
 
+    Without an explicit corpus, ``query`` reads the selected agent's index if
+    the durable lake cannot serve that corpus and it has no materialized sessions.
+    ``--all-corpora`` prefers the usable durable lake, then the published index.
+    Run ``atif-sql index`` to build it. After 60 seconds a query tries to refresh
+    it. A busy lock or failed refresh leaves the published snapshot available.
+
     Sandbox
     -------
     Before anything is registered the connection is sized to the host
@@ -1645,7 +1654,6 @@ def query(
     settings = _corpus_settings(None, corpus_root, agent)
     embed_settings = _embed_settings(fmt)
     expected_model, expected_dim = embed_settings.expected_embedding_identity()
-    lance_uri = embed_settings.resolve_lance_uri(settings.corpus_root)
     if all_corpora and not lake:
         err = ClassifiedError(
             kind="invalid_input",
@@ -1659,18 +1667,23 @@ def query(
     with _private_spill_dir() as spill_dir:
         con = duckdb.connect()
         lake_reader = None
+        warnings = None
         try:
             try:
                 _configure_query_resources(con, resources, spill_dir)
-                lake_reader = (
-                    _attach_query_lake(con, settings.corpus_root, all_corpora=all_corpora, fmt=fmt)
-                    if lake
-                    else None
+                root, lake_reader, warnings = _query_source(
+                    con,
+                    settings,
+                    corpus_root,
+                    lake=lake,
+                    all_corpora=all_corpora,
+                    fmt=fmt,
+                    command="query",
                 )
                 sources = register(
                     con,
-                    settings.corpus_root,
-                    lance_uri=lance_uri,
+                    root,
+                    lance_uri=embed_settings.resolve_lance_uri(root),
                     expected_model=expected_model,
                     expected_dim=expected_dim,
                     lake=lake_reader,
@@ -1678,10 +1691,10 @@ def query(
                 )
                 _harden_query_connection(
                     con,
-                    corpus_root=settings.corpus_root,
+                    corpus_root=root,
                     spill_dir=spill_dir,
                     columnar_paths=sources.lazy_read_paths,
-                    analytics_roots=analytics_roots(settings.corpus_root, lake_reader),
+                    analytics_roots=analytics_roots(root, lake_reader),
                 )
                 refused = _refused_statement_kinds(con, sql)
                 if refused:
@@ -1711,6 +1724,8 @@ def query(
                 raise SystemExit(err.exit_code) from exc
         finally:
             con.close()
+            if warnings is not None:
+                warnings.report()
 
 
 #: The hint a query that ran out of memory on the per-session path carries.
@@ -1754,26 +1769,20 @@ def _embedding_stores(lake_reader: Any, embed_settings: Any) -> list[Path] | Non
         or embed_settings.lance_uri is not None
     ):
         return None
-    from atif_duck.infrastructure.lake import LakeLayout, registered_corpora
-    from atif_duck.infrastructure.lake_settings import LakeSettings
-
-    corpora = registered_corpora(LakeLayout(LakeSettings().lake_root))
-    stores: list[Path] = [
-        embed_settings.resolve_lance_uri(corpora[name].root) for name in sorted(corpora)
-    ]
-    return stores or None
+    return [embed_settings.resolve_lance_uri(root) for root in lake_reader.corpus_roots] or None
 
 
-def _attach_query_lake(
-    con: Any, corpus_root: Path, *, all_corpora: bool, fmt: OutputFormat, command: str = "query"
-) -> Any:
-    """Attach the lake for ``query``, or warn once and return ``None`` for the per-session path.
-
-    With ``all_corpora`` there is no per-session equivalent, so an unusable
-    lake exits 78 instead. A corpus with sessions whose lake rows are missing
-    or older than their ``meta.json`` still reads the lake, after a warning
-    naming how many.
-    """
+def _query_source(
+    con: Any,
+    settings: CorpusSettings,
+    corpus_root: Path | None,
+    *,
+    lake: bool,
+    all_corpora: bool,
+    fmt: OutputFormat,
+    command: str,
+) -> tuple[Path, LakeReader | None, DereferenceWarnings | None]:
+    """Select the durable corpus or attach the selected agent's published live index."""
     from loguru import logger
 
     from atif_duck.infrastructure.lake import (
@@ -1784,29 +1793,13 @@ def _attach_query_lake(
     )
     from atif_duck.infrastructure.lake_settings import LakeSettings
 
-    attached = attach_lake_for_query(
-        con,
-        LakeLayout(LakeSettings().lake_root),
-        corpus_root=corpus_root,
-        all_corpora=all_corpora,
-    )
-    if not isinstance(attached, LakeReader):
-        if all_corpora:
-            err = ClassifiedError(
-                kind="lake_unavailable",
-                exit_code=EXIT_CODES["lake_unavailable"],
-                message=f"--all-corpora needs the lake: {attached.reason}",
-                hint="run `atif-sql lake rebuild`",
-            )
-            emit_error(err, fmt)
-            raise SystemExit(err.exit_code)
-        logger.warning(
-            "{}: {}; reading the per-session artifacts instead", command, attached.reason
-        )
-        return None
-    if attached.corpus is not None:
-        pending = pending_session_ids(con, corpus_root)
-        if pending:
+    root = settings.corpus_root
+    if not lake:
+        return root, None, None
+    durable = LakeLayout(LakeSettings().lake_root)
+    attached = attach_lake_for_query(con, durable, corpus_root=root, all_corpora=all_corpora)
+    if isinstance(attached, LakeReader):
+        if attached.corpus is not None and (pending := pending_session_ids(con, root)):
             logger.warning(
                 "{}: {} session(s) of this corpus are pending a lake write; "
                 "their lake rows are missing or older than their artifacts until the next "
@@ -1814,7 +1807,75 @@ def _attach_query_lake(
                 command,
                 len(pending),
             )
-    return attached
+        return root, attached, None
+
+    if corpus_root is None and "ATIF_SQL_CORPUS_ROOT" not in os.environ:
+        has_sessions = any(path.is_dir() for path in (root / "sessions").glob("*"))
+        if all_corpora or not has_sessions:
+            from atif_cli.index import index_root
+
+            cache = index_root()
+            if LakeLayout(cache / "lake").exists():
+                return _query_index_source(con, settings, cache, all_corpora=all_corpora, fmt=fmt)
+            if not has_sessions and not durable.root.is_dir():
+                err = ClassifiedError(
+                    kind="runtime_error",
+                    exit_code=EXIT_CODES["runtime_error"],
+                    message=f"no materialized corpus at {root} or published index at {cache}",
+                    hint="run `atif-sql index` or `atif-sql materialize`",
+                )
+                emit_error(err, fmt)
+                raise SystemExit(err.exit_code)
+    if all_corpora:
+        err = ClassifiedError(
+            kind="lake_unavailable",
+            exit_code=EXIT_CODES["lake_unavailable"],
+            message=f"--all-corpora needs the lake: {attached.reason}",
+            hint="run `atif-sql lake rebuild`",
+        )
+        emit_error(err, fmt)
+        raise SystemExit(err.exit_code)
+    logger.warning("{}: {}; reading the per-session artifacts instead", command, attached.reason)
+    return root, None, None
+
+
+def _query_index_source(
+    con: Any, settings: CorpusSettings, cache: Path, *, all_corpora: bool, fmt: OutputFormat
+) -> tuple[Path, LakeReader, DereferenceWarnings]:
+    """Refresh and attach a published index. Refresh failures leave it available for reads."""
+    from loguru import logger
+
+    from atif_cli.index import refresh_index_if_stale
+    from atif_converter.application.source_refs import decode_source_span
+    from atif_duck.infrastructure.dereference import register_dereference
+    from atif_duck.infrastructure.lake import LakeLayout, LakeUnavailable, attach_lake_for_query
+
+    try:
+        refresh_index_if_stale(cache)
+    except Exception as exc:  # noqa: BLE001 - refresh is best-effort for a published index
+        logger.warning("index: refresh skipped: {}; reading the published snapshot", exc)
+    root = settings.corpus_root
+    attached = attach_lake_for_query(
+        con,
+        LakeLayout(cache / "lake"),
+        corpus_root=root,
+        all_corpora=all_corpora,
+        index=True,
+        index_agent=settings.agent.value,
+    )
+    if isinstance(attached, LakeUnavailable):
+        err = ClassifiedError(
+            kind="lake_unavailable",
+            exit_code=EXIT_CODES["lake_unavailable"],
+            message=attached.reason,
+            hint="run `atif-sql index` for the selected agent",
+        )
+        emit_error(err, fmt)
+        raise SystemExit(err.exit_code)
+    warnings = register_dereference(con, attached.index_source_roots, decode_source_span)
+    if attached.corpus is not None:
+        root = attached.corpus_roots[attached.corpora.index(attached.corpus)]
+    return root, attached, warnings
 
 
 # ---------------------------------------------------------------------------
@@ -2330,22 +2391,24 @@ def search(
     settings = _corpus_settings(None, corpus_root)
     embed_settings = _embed_settings(fmt)
     expected_model, expected_dim = embed_settings.expected_embedding_identity()
-    lance_uri = embed_settings.resolve_lance_uri(settings.corpus_root)
-
+    warnings = None
     con = duckdb.connect(":memory:")
     try:
         try:
-            lake_reader = (
-                _attach_query_lake(
-                    con, settings.corpus_root, all_corpora=all_corpora, fmt=fmt, command="search"
-                )
-                if lake
-                else None
+            root, lake_reader, warnings = _query_source(
+                con,
+                settings,
+                corpus_root,
+                lake=lake,
+                all_corpora=all_corpora,
+                fmt=fmt,
+                command="search",
             )
+            lance_uri = embed_settings.resolve_lance_uri(root)
             stores = _embedding_stores(lake_reader, embed_settings)
             register(
                 con,
-                settings.corpus_root,
+                root,
                 lance_uri=lance_uri,
                 expected_model=expected_model,
                 expected_dim=expected_dim,
@@ -2421,6 +2484,8 @@ def search(
         emit_rows(columns, rows, fmt)
     finally:
         con.close()
+        if warnings is not None:
+            warnings.report()
 
 
 #: ``search``'s kNN, one text per shape. Rank by cosine similarity
@@ -2720,6 +2785,71 @@ def main() -> None:
         # value), and EXIT_CODES gives 2 to empty_session and no_embeddings. A malformed
         # flag is invalid_input. cyclopts has already printed its error panel.
         raise SystemExit(EXIT_CODES["invalid_input"]) from None
+
+
+@app.command
+def index(
+    *,
+    agent: str | None = None,
+    all_agents: bool = False,
+    source_root: Path | None = None,
+    index_root: Path | None = None,
+    sessions: str | None = None,
+    workers: int | None = None,
+    force: bool = False,
+    fmt: Annotated[OutputFormat, cyclopts.Parameter(name="--format")] = OutputFormat.AUTO,
+) -> None:
+    """Index current local transcripts for SQL queries. Use --all-agents for both native roots."""
+    import duckdb
+
+    from atif_cli.index import index_root as configured_root, run_index
+    from atif_corpus.domain.agents import AgentSource
+    from atif_corpus.domain.slug import corpus_slug
+    from atif_corpus.infrastructure.settings import agent_source_root
+    from atif_duck.infrastructure.lake import LakeError
+
+    problem = None
+    if workers is not None and workers < 1:
+        problem = "--workers must be >= 1"
+    elif all_agents and (agent is not None or source_root is not None):
+        problem = "--all-agents is incompatible with --agent and --source-root"
+    if problem:
+        err = ClassifiedError(
+            kind="invalid_input",
+            exit_code=EXIT_CODES["invalid_input"],
+            message=problem,
+            hint="see `atif-sql index --help`",
+        )
+        emit_error(err, fmt)
+        raise SystemExit(err.exit_code)
+    try:
+        if all_agents:
+            configs = [
+                _corpus_settings(agent_source_root(item), None, item.value) for item in AgentSource
+            ]
+        else:
+            configs = [_corpus_settings(source_root, None, agent)]
+        root = (index_root or configured_root()).expanduser().resolve()
+        for config in configs:
+            config.corpus_root = root / "corpus" / corpus_slug(config.source_root)
+            if workers is not None:
+                config.materialize_workers = workers
+        only = None if sessions is None else {s.strip() for s in sessions.split(",") if s.strip()}
+        counts = run_index(root, configs, only=only, force=force, all_agents=all_agents)
+    except (OSError, ValueError, LakeError, duckdb.Error) as exc:
+        kind = "invalid_input" if isinstance(exc, ValueError) else "runtime_error"
+        err = ClassifiedError(
+            kind=kind,
+            exit_code=EXIT_CODES[kind],
+            message=str(exc),
+            hint="check the index and source directories",
+        )
+        emit_error(err, fmt)
+        raise SystemExit(err.exit_code) from exc
+    if resolve_format(fmt) is OutputFormat.TABLE:
+        print("  ".join(f"{key}: {value}" for key, value in counts.items()))
+    else:
+        emit_json(dict(counts), fmt)
 
 
 __all__ = [

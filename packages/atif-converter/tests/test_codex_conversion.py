@@ -333,6 +333,42 @@ class TestEnrichment:
         tool_step = next(step for step in _steps(result) if step.get("tool_calls"))
         assert "msg_agent_empty" in tool_step["extra"]["source_uuids"]
 
+    @pytest.mark.parametrize("close_request", [False, True])
+    def test_agent_records_follow_their_bundle_across_turns(
+        self, tmp_path: Path, *, close_request: bool
+    ) -> None:
+        def message(role: str, item_id: str) -> dict[str, Any]:
+            return {"type": "message", "role": role, "id": item_id, "content": [{"text": item_id}]}
+
+        items = [
+            message("user", "u1"),
+            message("assistant", "a1"),
+            {"type": "reasoning", "id": "reason", "summary": ["look it up"]},
+            {"type": "function_call", "id": "call", "call_id": "c", "name": "lookup"},
+            message("developer", "d2"),
+            {"type": "reasoning", "id": "unused", "summary": ["late"]},
+            {"type": "function_call_output", "id": "result", "call_id": "c", "output": "ok"},
+            message("assistant", "a2"),
+            {"type": "web_search_call", "id": "search"},
+            message("user", "u3"),
+            message("assistant", "a3"),
+        ]
+        records = [{"type": "response_item", "payload": item} for item in items]
+        if close_request:
+            records.insert(4, {"type": "event_msg", "payload": {"type": "token_count"}})
+        result, _ = convert_codex_and_audit(write_codex_rollout(tmp_path, records))
+        bundles = [step["extra"] for step in _steps(result) if step["source"] == "agent"]
+        expected = (
+            [("api_call_1", ["call", "result", "reason"]), ("api_call_2", ["a2", "search"])]
+            if close_request
+            else [("api_call_1", ["call", "result", "a2", "search", "reason"])]
+        )
+        assert [(bundle["api_call_id"], bundle["source_uuids"]) for bundle in bundles] == [
+            ("api_call_1", ["a1"]),
+            *expected,
+            ("api_call_2" if close_request else "api_call_1", ["a3"]),
+        ]
+
     def test_tool_records_are_attributed_by_call_id(self, converted_codex: Converted) -> None:
         result, _ = converted_codex
         tool_step = next(step for step in _steps(result) if step.get("tool_calls"))

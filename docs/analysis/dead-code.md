@@ -14,7 +14,7 @@ declaration with no consumer**: a name in an `__all__` that nothing imports.
 **Technique, and what it cannot see.** No code index covers this repo (there is no `.codegraph/`, no LSP index, no AST
 symbol graph), and no dead-code analyzer is wired into the project: `grep -n
 "vulture|dead|unused|deptry|knip"` over `pyproject.toml` and `mise.toml` returns
-only unrelated hits, ty's `unused-ignore-comment` rule at `pyproject.toml:467`
+only unrelated hits, ty's `unused-ignore-comment` rule at `pyproject.toml:468`
 and a comment about it on line 465. The
 finding set is therefore derived, in these passes:
 
@@ -62,18 +62,18 @@ The limits of this derivation, stated because no index backs it:
   source text and pins its constants by name, and a re-import that hands a
   name on to a third module.
 - **Import position is irrelevant to the method, deliberately.** Because
-  `PLC0415` is off (`pyproject.toml:229`) to satisfy the lean-import assertion at
+  `PLC0415` is off (`pyproject.toml:230`) to satisfy the lean-import assertion at
   `packages/atif-cli/tests/test_lean_import.py:40`, atif-cli's cross-package
   imports sit *inside* command bodies:
-  `packages/atif-cli/src/atif_cli/app.py:761`,
-  `packages/atif-cli/src/atif_cli/app.py:1044`, and
-  `packages/atif-cli/src/atif_cli/app.py:1643` are all indented. The import graph
+  `packages/atif-cli/src/atif_cli/app.py:764`,
+  `packages/atif-cli/src/atif_cli/app.py:1047`, and
+  `packages/atif-cli/src/atif_cli/app.py:1652` are all indented. The import graph
   uses `ast.walk`, which descends into function
   bodies, and the reference regex is unanchored, so a deferred import counts as
   an inbound edge.
 - **Dynamic dispatch was swept by hand.** No module under `packages/*/src` is
   imported by string: the `importlib` uses in `src` are
-  `packages/atif-cli/src/atif_cli/app.py:129`, which reads an installed
+  `packages/atif-cli/src/atif_cli/app.py:132`, which reads an installed
   distribution's version, and
   `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:115`, which
   imports `torch` and `sentence_transformers` by name. The `importlib` uses
@@ -84,16 +84,16 @@ The limits of this derivation, stated because no index backs it:
   including
   `packages/atif-models/src/atif_models/infrastructure/settings.py:116`,
   `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:66`,
-  and `packages/atif-cli/src/atif_cli/app.py:306` (`os`).
+  and `packages/atif-cli/src/atif_cli/app.py:309` (`os`).
 
 Enforced gates are why the list is short rather than thin. ruff runs
-`select = ["ALL"]` (`pyproject.toml:211`) at zero, so `F401`, `F811`, `F841` and
+`select = ["ALL"]` (`pyproject.toml:212`) at zero, so `F401`, `F811`, `F841` and
 `ERA001` leave no unused import, no redefinition, no unused local, and no
-commented-out code, with two carve-outs: `pyproject.toml:289`
+commented-out code, with two carve-outs: `pyproject.toml:290`
 (`"**/__init__.py" = ["F401", "E402"]`), and the vendored harbor tree, which
-ruff doesn't lint at all (`pyproject.toml:193`). pyright runs
-`typeCheckingMode = "strict"` (`pyproject.toml:691`) over every `src/` and
-`tests/` tree plus `scripts` and `fuzz` (`pyproject.toml:692-709`) at zero errors, which enforces
+ruff doesn't lint at all (`pyproject.toml:194`). pyright runs
+`typeCheckingMode = "strict"` (`pyproject.toml:692`) over every `src/` and
+`tests/` tree plus `scripts` and `fuzz` (`pyproject.toml:693-710`) at zero errors, which enforces
 `reportUnusedFunction` / `reportUnusedClass` / `reportUnusedVariable` for every
 `_`-prefixed definition unused inside its own file. Neither gate can see a
 *public* symbol that no other module imports, and that gap is exactly what the
@@ -176,15 +176,15 @@ intra-module use site is named after the table.
 | `INFO_COLUMNAR_SCHEMA` | `packages/atif-duck/src/atif_duck/domain/lake.py:116` | 2026-09-28 |
 | `LAKE_INFO_COLUMNS` | `packages/atif-duck/src/atif_duck/domain/lake.py:122` | 2026-09-28 |
 | `CORPORA_COLUMNS` | `packages/atif-duck/src/atif_duck/domain/lake.py:123` | 2026-09-28 |
-| `DUCKLAKE_EXTENSION` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:117` | 2026-09-28 |
-| `CLEANUP_GRACE_HOURS` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:146` | 2026-09-28 |
-| `LakeExtensionMissingError` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:173` | 2026-09-28 |
-| `ducklake_extension_installed` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:375` | 2026-09-28 |
-| `RebuildReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:810` | 2026-09-28 |
-| `LakeMismatch` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1196` | 2026-09-28 |
-| `VerifyReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1207` | 2026-09-28 |
-| `LakeStatus` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1309` | 2026-09-28 |
-| `CompactReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1407` | 2026-09-28 |
+| `DUCKLAKE_EXTENSION` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:120` | 2026-09-28 |
+| `CLEANUP_GRACE_HOURS` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:149` | 2026-09-28 |
+| `LakeExtensionMissingError` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:177` | 2026-09-28 |
+| `ducklake_extension_installed` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:379` | 2026-09-28 |
+| `RebuildReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:937` | 2026-09-28 |
+| `LakeMismatch` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1354` | 2026-09-28 |
+| `VerifyReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1365` | 2026-09-28 |
+| `LakeStatus` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1467` | 2026-09-28 |
+| `CompactReport` | `packages/atif-duck/src/atif_duck/infrastructure/lake.py:1565` | 2026-09-28 |
 | `DEFAULT_READER_MEMORY_BYTES` | `packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:60` | 2026-09-28 |
 | `STEPS_TABLE` | `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py:52` | 2026-09-28 |
 | `STEP_TEXTS_SQL` | `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py:70` | 2026-09-28 |
@@ -282,14 +282,14 @@ numbers follow it as plain numbers.
   colliding column at `:188`; `LAKE_INFO_COLUMNS` and `CORPORA_COLUMNS` render
   the bootstrap DDL at `:269` and `:273`; `INFO_SCHEMA_VERSION`,
   `INFO_SCHEMA_DIGEST`, and `INFO_COLUMNAR_SCHEMA` are the keys of
-  `expected_lake_info` at `:383-385`.
+  `expected_lake_info` at `:406-408`.
 - In `packages/atif-duck/src/atif_duck/infrastructure/lake.py`,
-  `DUCKLAKE_EXTENSION` is bound into the install probe at `:378`;
-  `ducklake_extension_installed` is called at `:389`;
-  `LakeExtensionMissingError` is raised at `:403`; `CLEANUP_GRACE_HOURS` is
-  interpolated into the cleanup call at `:1455`; `RebuildReport`,
-  `VerifyReport`, `LakeStatus`, and `CompactReport` are return types at `:866`,
-  `:1234`, `:1347`, and `:1430`; `LakeMismatch` annotates `:1212`.
+  `DUCKLAKE_EXTENSION` is bound into the install probe at `:382`;
+  `ducklake_extension_installed` is called at `:393`;
+  `LakeExtensionMissingError` is raised at `:407`; `CLEANUP_GRACE_HOURS` is
+  interpolated into the cleanup call in `_cleanup_old_files` (`:1590`); `RebuildReport`,
+  `VerifyReport`, `LakeStatus`, and `CompactReport` are return types at `:993`,
+  `:1392`, `:1505`, and `:1606`; `LakeMismatch` annotates `:1370`.
 - `DEFAULT_READER_MEMORY_BYTES` is the reader's fallback memory limit at
   `packages/atif-duck/src/atif_duck/infrastructure/lake_sessions.py:98`.
 - In `packages/atif-duck/src/atif_duck/infrastructure/lake_steps.py`,
@@ -335,7 +335,7 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
 
 - `packages/atif-converter/src/atif_converter/domain/atif/trajectory_validator.py:238`
   (`main`), in the vendored harbor tree.
-- `packages/atif-converter/src/atif_converter/domain/claude_code_conversion.py:102`
+- `packages/atif-converter/src/atif_converter/domain/claude_code_conversion.py:103`
   (`SCHEMA_VERSION`),
   `packages/atif-converter/src/atif_converter/domain/edges.py:60`
   (`edge_from_record`),
@@ -355,17 +355,17 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
   (`SourceDelta`).
 - `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:36`
   (`COMPACT_SEPARATORS`),
-  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:78`
+  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:81`
   (`WATCHED_SIDE_FILE_GLOBS`), and
   `packages/atif-corpus/src/atif_corpus/infrastructure/source_archive.py:51`
   (`ARCHIVE_CODEC`) with `:122` (`read_manifest`).
 
 The rest sit in modules that do declare an `__all__` and are deliberately
 absent from it, which is the module saying they aren't exported:
-`packages/atif-cli/src/atif_cli/app.py:2450` (`search_rows`),
+`packages/atif-cli/src/atif_cli/app.py:2515` (`search_rows`),
 `packages/atif-cli/src/atif_cli/corpus.py:71` (`SessionLayout`) and `:158`
 (`CorpusSlimReport`), and
-`packages/atif-duck/src/atif_duck/infrastructure/lake.py:121`
+`packages/atif-duck/src/atif_duck/infrastructure/lake.py:124`
 (`DEFAULT_AGENT`).
 
 ## Unreferenced files
@@ -392,7 +392,7 @@ empty:
 ## Dead imports
 
 `__init__.py` files are the only linted files where `F401` is off
-(`pyproject.toml:289`), so outside the vendored harbor tree, which ruff skips,
+(`pyproject.toml:290`), so outside the vendored harbor tree, which ruff skips,
 they're the only place an import with no consumer survives lint (an isolated ruff run of
 `F401`, `F811`, and `F841` over the vendored tree finds none). Two members'
 `__init__.py` files re-export names. atif-converter's vendored
@@ -405,7 +405,7 @@ against upstream. atif-duck's three `__init__.py` files hold the rest, and
 is listed in its file's `__all__`, which is what keeps the statement alive to
 the linter; no tracked file imports any of them through a package `__init__`.
 The members aren't published on their own, but the one atif-sql wheel ships
-`atif_duck` as an importable package (`pyproject.toml:98`), so an installed copy
+`atif_duck` as an importable package (`pyproject.toml:99`), so an installed copy
 can reach the facade although nothing in the repo does.
 
 | Path | Symbol | Imported from |
@@ -459,17 +459,17 @@ write, over every tracked file:
 
 Every real consumer bypasses the facade for the deep module:
 
-- `packages/atif-cli/src/atif_cli/app.py:1643` and
-  `packages/atif-cli/src/atif_cli/app.py:2312-2316` import `register` from
+- `packages/atif-cli/src/atif_cli/app.py:1652` and
+  `packages/atif-cli/src/atif_cli/app.py:2373-2377` import `register` from
   `atif_duck.infrastructure.registry`.
-- `packages/atif-cli/src/atif_cli/app.py:2534`:
+- `packages/atif-cli/src/atif_cli/app.py:2599`:
   `from atif_duck.domain.examples import (...)`.
-- `packages/atif-cli/src/atif_cli/app.py:2632`:
+- `packages/atif-cli/src/atif_cli/app.py:2697`:
   `from atif_duck.domain.catalog import (...)`, which takes `MACRO_SIGNATURES`
   and `VIEW_SCHEMA` with their analytics counterparts.
 - `packages/atif-cli/src/atif_cli/duck_errors.py:27`,
-  `packages/atif-cli/tests/test_app.py:137`, and
-  `packages/atif-cli/tests/test_app.py:1002`.
+  `packages/atif-cli/tests/test_app.py:138`, and
+  `packages/atif-cli/tests/test_app.py:1003`.
 
 The one dynamic reference to the package,
 `packages/atif-cli/tests/test_lean_import.py:21`, names

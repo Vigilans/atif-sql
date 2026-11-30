@@ -102,6 +102,7 @@ from atif_converter.domain.blobs import (
     lifted_part,
 )
 from atif_converter.domain.codex_enrichment import message_content, message_text
+from atif_converter.domain.source_refs import SourceRecord
 
 #: The schema version harbor 0.22.0 stamps on a Codex trajectory.
 _SCHEMA_VERSION = "ATIF-v1.7"
@@ -125,7 +126,7 @@ _TOOL_OUTPUT_CONTENT_TYPES = (
 _IMAGE_OMITTED = "[image omitted]"
 
 
-def _parse_output_blob(raw: Any) -> tuple[str | list[ContentPart] | None, dict[str, Any] | None]:
+def parse_output_blob(raw: Any) -> tuple[str | list[ContentPart] | None, dict[str, Any] | None]:
     """Extract the observation content and metadata from a Codex tool output.
 
     harbor 0.24.0's ``Codex._parse_output_blob`` (harbor #3467). A JSON object
@@ -657,7 +658,7 @@ def _compute_cost_from_pricing(
     return float(input_cost + output_cost)
 
 
-def _reasoning_summary(payload: dict[str, Any]) -> str | None:
+def reasoning_summary(payload: dict[str, Any]) -> str | None:
     """A ``reasoning`` item's summary texts joined by newlines, or ``None`` when it has none."""
     summary = payload.get("summary")
     if not isinstance(summary, list) or not summary:
@@ -781,7 +782,9 @@ def _normalize_events(
 
         payload_type = payload.get("type")
         if payload_type == "reasoning":
-            pending_reasoning = _reasoning_summary(payload)
+            pending_reasoning = reasoning_summary(payload)
+            if pending_reasoning and isinstance(event, SourceRecord):
+                pending_reasoning = event.selector("codex_reasoning")
             continue
 
         if payload_type == "message":
@@ -888,7 +891,7 @@ def _normalize_events(
 
         if payload_type in {"function_call_output", "custom_tool_call_output"}:
             call_id = payload.get("call_id")
-            output_text, metadata = _parse_output_blob(payload.get("output"))
+            output_text, metadata = parse_output_blob(payload.get("output"))
 
             call_info = pending_calls.pop(call_id, None) if call_id else None
 
@@ -909,7 +912,11 @@ def _normalize_events(
                 }
                 tool_order_counter += 1
 
-            call_info["output"] = output_text
+            call_info["output"] = (
+                event.selector("codex_output")
+                if output_text is not None and isinstance(event, SourceRecord)
+                else output_text
+            )
             call_info["metadata"] = metadata
             call_info["timestamp"] = call_info.get("timestamp") or timestamp
             normalized_events.append(call_info)

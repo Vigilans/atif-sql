@@ -4,11 +4,11 @@ Risk here is a score over signals a command can produce, each countable and each
 line of source: `2 × T + 2 × E + 0.5 × W + 1 × C + 1 × H + U/10`. `T` counts defects a type
 checker located in the file; `E` and `W` count `error`- and `warn`-severity scanner findings from
 the scanner report tier (`mise.toml:675`); `C` counts complexity ratchets the ruff config
-sets at a function living in this file (`pyproject.toml:329-352`); `H` counts distinct unguarded
+sets at a function living in this file (`pyproject.toml:330-353`); `H` counts distinct unguarded
 concurrency or IO windows, where a window whose own docstring names its recovery does not count;
 and `U` is uncovered units (missed lines plus missed branches) under the branch-coverage config
-at `pyproject.toml:630`. Combined line-and-branch coverage is measured against the `fail_under = 89` floor at
-`pyproject.toml:655`, so `U/10` puts a
+at `pyproject.toml:631`. Combined line-and-branch coverage is measured against the `fail_under = 89` floor at
+`pyproject.toml:656`, so `U/10` puts a
 file's share of the remaining uncovered units on the same scale as one located defect.
 
 Churn is rejected as a signal. One author wrote 88 of the 93 commits (the other five are three
@@ -28,7 +28,7 @@ workspace-wide is `LOW` severity, so `E` and `W` never discriminate either, and 
 it's the one input here that a reading of the code, git, and the linters can't re-derive.
 `packages/atif-embed/src/atif_embed/domain/ports.py` is excluded from the ranking despite reading
 as uncovered, because `exclude_also` drops a Protocol's `...` body while still measuring its `def` line
-(`pyproject.toml:656-663`); that is a measurement artifact, not a gap.
+(`pyproject.toml:657-664`); that is a measurement artifact, not a gap.
 
 | File | Trend | Open findings | Top owner | Citation |
 | --- | --- | --- | --- | --- |
@@ -48,11 +48,11 @@ ignored). Its one open finding is a `LOW`-severity `B105` on a record-type const
 `packages/atif-converter/src/atif_converter/domain/codex_fidelity.py:37`, a file outside the table,
 which is why `Open findings` reads `none` on every row. The build-configuration
 rule that asks `[tool.uv]` for a dependency cooldown (`uv-missing-dependency-cooldown`) is met:
-`pyproject.toml:124` sets a seven-day `exclude-newer` window, and the comment at `:115-123` names
+`pyproject.toml:125` sets a seven-day `exclude-newer` window, and the comment at `:116-124` names
 the rule. The SQL sites are the ones that ruff suppresses per line (`ruff check --select S608 packages/` exits clean while the same run with
 `--ignore-noqa` over `packages/*/src` reports 70 sites against bandit's 69, the two sets differing
 by three statements the tools parse differently), and each `# noqa: S608` names what it
-interpolates (`pyproject.toml:214-217`). The scanner tier therefore carries no unaudited exposure,
+interpolates (`pyproject.toml:215-218`). The scanner tier therefore carries no unaudited exposure,
 which is why coverage, complexity, and concurrency carry the ranking instead.
 
 ## Per-file breakdown
@@ -132,17 +132,17 @@ changes.
 
 **Findings.** No `B608` site: the `search` kNN statement in `search_rows` binds the vector, the
 session id, and `k` as parameters and formats only the width `len(query_vector)` and constant
-fragments into `_SEARCH_SQL` (`:2450`, `:2467-2474`). It sets no complexity ratchet: `search` takes
+fragments into `_SEARCH_SQL` (`:2515`, `:2532-2539`). It sets no complexity ratchet: `search` takes
 seven parameters and the widest command, `analyze`, takes 13, while `max-args = 19` sits at
 `atif_corpus.application.materialize.materialize`
 (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1593`). Its uncovered units
 concentrate in the commands that reach outward: `analyze`
-(`packages/atif-cli/src/atif_cli/app.py:1826-1946`), `convert` (`:724-806`), and `status`
-(`:1296-1465`), with a few in `search` (`:2243-2423`) and `main` (`:2689-2722`). `analyze` always
+(`packages/atif-cli/src/atif_cli/app.py:1887-2007`), `convert` (`:727-809`), and `status`
+(`:1299-1468`), with a few in `search` (`:2243-2423`) and `main` (`:2754-2787`). `analyze` always
 calls Bedrock, and `embed` and `search` do with the default Cohere provider, so the least-covered
 command body in the tree is also the one that spends money; the uncovered region inside `analyze`
 is the settings-override chain that applies the budget ceilings a crontab line depends on
-(`:1909-1923`).
+(`:1970-1984`).
 
 ### `atif_converter.domain.enrichment`
 
@@ -160,8 +160,8 @@ lands in extra and there is nothing to join on (`:15-20`).
 
 **Findings.** No scanner findings, no IO windows (this is a pure function), and two of the
 workspace's complexity ratchets set by one function: `max-branches = 39` and
-`max-complexity = 38` are both pinned at `enrich_trajectory` (`pyproject.toml:343`, `:338`,
-`:347-352`; the function at
+`max-complexity = 38` are both pinned at `enrich_trajectory` (`pyproject.toml:344`, `:339`,
+`:348-353`; the function at
 `packages/atif-converter/src/atif_converter/domain/enrichment.py:194`). Each branch is one named
 fidelity gap, which is why the count is a ratchet rather than a target. Its uncovered units
 sit mostly inside `enrich_trajectory` (`:194-408`) and `_visible_user_text` (`:118-151`),
@@ -183,7 +183,7 @@ views bind to those literal values, so the vocabulary is a fixed contract (`:34-
 **Owners.** The sole author at 100% (all three commits touching the path).
 
 **Findings.** No scanner findings, and the `max-statements = 119` ratchet, set at `_friction_async`
-(`pyproject.toml:345`, `:340`; the function at
+(`pyproject.toml:346`, `:341`; the function at
 `packages/atif-analytics/src/atif_analytics/application/use_cases/friction.py:210`). The coverage
 gap and the complexity outlier are the same region: most of the file's uncovered units sit inside
 `_friction_async` (`:210-498`), with the rest in `detect_user_friction` (`:501-606`) and

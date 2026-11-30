@@ -88,6 +88,7 @@ from atif_converter.domain.codex_nested_calls import (
     nested_result_content,
     nested_tool_call,
 )
+from atif_converter.domain.source_refs import SourceRecord
 from atif_converter.domain.trajectory_tree import iter_steps
 
 if TYPE_CHECKING:
@@ -459,7 +460,7 @@ class _ExecWindow:
     completes while exactly one script of its turn is open belongs to it. An
     item that could belong to more than one open script makes each of them
     ``ambiguous``, and an ambiguous script claims nothing its items said.
-    ``calls`` keeps the ``item_completed`` payloads of the MCP calls and
+    ``calls`` keeps the ``item_completed`` records of the MCP calls and
     commands attributed to it, in completion order, for
     :func:`_emit_nested_calls`.
     """
@@ -551,7 +552,8 @@ class _CodexIndex:
             self.exec_calls.setdefault(call_id, window)
             self.open_exec[call_id] = window
 
-    def item(self, payload: dict[str, Any]) -> None:
+    def item(self, record: dict[str, Any]) -> None:
+        payload = record["payload"]
         item = payload.get("item")
         if not isinstance(item, dict) or not isinstance(item.get("id"), str):
             return
@@ -572,7 +574,7 @@ class _CodexIndex:
         if len(candidates) == 1:
             candidates[0].nested.append(outcome)
             if item.get("type") in NESTED_CALL_ITEM_TYPES:
-                candidates[0].calls.append(payload)
+                candidates[0].calls.append(record)
         else:
             for window in candidates:
                 window.ambiguous = True
@@ -609,7 +611,7 @@ def _index_codex_records(records: Iterable[Any]) -> _CodexIndex:
         payload_type = payload.get("type")
         record_type = record.get("type")
         if record_type == "event_msg" and payload_type == "item_completed":
-            index.item(payload)
+            index.item(record)
         elif record_type == "response_item" and _str(payload_type) in _CODEX_CALL_TYPES:
             index.call(payload)
         elif record_type == "response_item" and _str(payload_type) in _CODEX_OUTPUT_TYPES:
@@ -655,7 +657,8 @@ def _nested_pairs(
     before) is skipped, so no call appears twice.
     """
     pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
-    for payload in window.calls:
+    for record in window.calls:
+        payload = record["payload"]
         item = payload["item"]
         item_id = item["id"]
         if item_id in taken:
@@ -664,7 +667,9 @@ def _nested_pairs(
         result: dict[str, Any] = {"source_call_id": item_id}
         content = nested_result_content(item)
         if content is not None:
-            result["content"] = content
+            result["content"] = (
+                record.selector("codex_nested") if isinstance(record, SourceRecord) else content
+            )
         _write_outcome(
             result,
             outcomes.get(item_id),

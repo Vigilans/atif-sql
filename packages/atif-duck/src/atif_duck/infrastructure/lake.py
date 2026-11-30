@@ -86,6 +86,9 @@ from atif_duck.domain.lake import (
     CREATE_TABLE_SQL,
     DELETE_CORPUS_SQL,
     DELETE_SESSIONS_SQL,
+    INDEX_READER_SQL,
+    INDEX_SCHEMA,
+    INDEX_SOURCE_PREFIX,
     INSERT_SQL,
     LAKE_ALIAS,
     LAKE_HASH_SQL,
@@ -144,6 +147,7 @@ DEFAULT_LOCK_TIMEOUT_SECONDS: float = 600.0
 #: removed only once they are this old, so a reader that opened the previous
 #: published catalog a moment ago still finds every file it names.
 CLEANUP_GRACE_HOURS: int = 1
+_INDEX_MAINTENANCE_SNAPSHOTS = 8
 
 #: The writer's DuckDB memory cap (lowered further by the caller's host- and
 #: cgroup-derived cap). Measured on the copied corpora: loading every corpus
@@ -519,7 +523,9 @@ def _publish_reader_catalog(layout: LakeLayout) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _create_schema(con: duckdb.DuckDBPyConnection) -> None:
+def _create_schema(
+    con: duckdb.DuckDBPyConnection, *, index: bool = False, rebuilding: bool = False
+) -> None:
     """Create every table in a fresh lake and record this code's schema identity."""
     con.execute(f"CALL {LAKE_ALIAS}.set_option('parquet_compression', 'zstd');")
     con.execute(f"CALL {LAKE_ALIAS}.set_option('data_inlining_row_limit', 0);")
@@ -529,16 +535,25 @@ def _create_schema(con: duckdb.DuckDBPyConnection) -> None:
     # One transaction, one snapshot: each DDL statement on its own is a
     # catalog commit, which made schema creation most of a small rebuild.
     con.execute("BEGIN TRANSACTION")
+    if rebuilding:
+        con.execute(f"DROP SCHEMA {LAKE_ALIAS}.main CASCADE")
+        con.execute(f"CREATE SCHEMA {LAKE_ALIAS}.main")
     for statement in BOOTSTRAP_CREATE_SQL:
         con.execute(statement)
     for table in LAKE_TABLES:
         con.execute(CREATE_TABLE_SQL[table.name])
         con.execute(PARTITION_SQL[table.name])
+    info = expected_lake_info()
+    if index:
+        con.execute(f"ALTER TABLE {LAKE_ALIAS}.steps ADD COLUMN _reasoning_ref VARCHAR")
+        con.execute(f"ALTER TABLE {LAKE_ALIAS}.tool_results ADD COLUMN _content_ref VARCHAR")
+        info["index_schema"] = "rebuilding" if rebuilding else INDEX_SCHEMA
     con.executemany(
         f"INSERT INTO {LAKE_ALIAS}.{LAKE_INFO_TABLE} VALUES (?, ?)",  # noqa: S608  # nosec B608 - constants only
-        sorted(expected_lake_info().items()),
+        sorted(info.items()),
     )
-    con.execute("COMMIT")
+    if not rebuilding:
+        con.execute("COMMIT")
 
 
 def _read_info(con: duckdb.DuckDBPyConnection) -> dict[str, str]:
@@ -579,6 +594,118 @@ def _now_iso() -> str:
     from datetime import UTC, datetime
 
     return datetime.now(tz=UTC).isoformat()
+
+
+def _index_schema_mismatches(info: dict[str, str]) -> tuple[str, ...]:
+    if "index_schema" not in info:
+        msg = "the target is a durable lake; choose a separate --index-root"
+        raise LakeError(msg)
+    return (
+        *lake_info_mismatches(info),
+        *(("index_schema",) if info["index_schema"] != INDEX_SCHEMA else ()),
+    )
+
+
+def index_lake_needs_rebuild(layout: LakeLayout) -> bool:
+    """Check the writer and its published copy under the index lock. Refuse durable lakes."""
+    if not layout.catalog_path.exists():
+        return False
+    with _writer_connection(None) as con:
+        stale = False
+        for catalog in (layout.catalog_path, layout.reader_catalog_path):
+            if not catalog.exists():
+                return True
+            _attach(con, catalog, layout.data_dir, read_only=True)
+            stale |= bool(_index_schema_mismatches(_read_info(con)))
+            _detach(con)
+        return stale
+
+
+def checkpoint_index_batch(
+    con: duckdb.DuckDBPyConnection, layout: LakeLayout, *, rebuilding: bool
+) -> None:
+    """Commit a completed batch. During a schema replacement only the final catalog is published."""
+    con.execute("COMMIT")
+    if not rebuilding:
+        _detach(con)
+        _publish_reader_catalog(layout)
+        _attach(con, layout.catalog_path, layout.data_dir, read_only=False)
+    con.execute("BEGIN TRANSACTION")
+
+
+@contextlib.contextmanager
+def index_transaction(
+    layout: LakeLayout, *, rebuild: bool = False
+) -> Generator[duckdb.DuckDBPyConnection]:
+    """Publish a transaction of pointer rows under the index lock. A rebuild also replaces its schema."""
+    layout.data_dir.mkdir(parents=True, exist_ok=True)
+    with _writer_connection(None) as con:
+        _attach(con, layout.catalog_path, layout.data_dir, read_only=False)
+        exists = con.execute(
+            "SELECT count(*) FROM information_schema.tables WHERE table_catalog=? AND table_name=?",
+            [LAKE_ALIAS, LAKE_INFO_TABLE],
+        ).fetchone()
+        if exists is None or not exists[0]:
+            _create_schema(con, index=True)
+        info = _read_info(con)
+        stale = _index_schema_mismatches(info)
+        if rebuild:
+            # Keep the writer marked stale across batch commits until every partition is ready.
+            # Already attached readers retain their catalog and data files.
+            _create_schema(con, index=True, rebuilding=True)
+        elif stale:
+            msg = (
+                f"the index schema is stale ({', '.join(stale)}); run atif-sql index to rebuild it"
+            )
+            raise LakeError(msg)
+        else:
+            con.execute("BEGIN TRANSACTION")
+        con.execute("SET threads=1")  # Preserve the array order of each step's calls and results.
+        yield con
+        if rebuild:
+            con.execute(
+                f"UPDATE {LAKE_ALIAS}.{LAKE_INFO_TABLE} SET value = ? WHERE key = 'index_schema'",  # noqa: S608  # nosec B608 - catalog constants
+                [INDEX_SCHEMA],
+            )
+        con.execute("COMMIT")
+        if _snapshot_count(con) >= _INDEX_MAINTENANCE_SNAPSHOTS:
+            _compact_files(con)
+            con.execute(
+                f"CALL ducklake_expire_snapshots({sql_literal(LAKE_ALIAS)}, older_than => now() - INTERVAL {int(CLEANUP_GRACE_HOURS)} HOUR);"
+            )
+            _cleanup_old_files(con)
+        _detach(con)
+    _publish_reader_catalog(layout)
+
+
+@contextlib.contextmanager
+def index_writer(
+    layout: LakeLayout,
+    corpus: LakeCorpus,
+    source_root: Path,
+    *,
+    transaction: duckdb.DuckDBPyConnection | None = None,
+) -> Generator[duckdb.DuckDBPyConnection]:
+    """Register a partition in its own transaction or the index-wide rebuild transaction."""
+    with (
+        contextlib.nullcontext(transaction)
+        if transaction is not None
+        else index_transaction(layout)
+    ) as con:
+        key = INDEX_SOURCE_PREFIX + corpus.name
+        root = str(source_root.resolve())
+        if _read_info(con).get(key) != root:
+            con.execute(
+                f"DELETE FROM {LAKE_ALIAS}.{LAKE_INFO_TABLE} WHERE key = ?",  # noqa: S608  # nosec B608 - catalog constants
+                [key],
+            )
+            con.execute(
+                f"INSERT INTO {LAKE_ALIAS}.{LAKE_INFO_TABLE} VALUES (?, ?)",  # noqa: S608  # nosec B608 - catalog constants
+                [key, root],
+            )
+        if _read_corpora(con).get(corpus.name) != corpus:
+            _register_corpus(con, corpus, _now_iso())
+        yield con
 
 
 # ---------------------------------------------------------------------------
@@ -1091,6 +1218,8 @@ class LakeReader:
     #: Their roots, in corpus-name order: where each corpus's analytics
     #: parquets live, which an every-corpus registration reads from all of.
     corpus_roots: tuple[Path, ...] = ()
+    #: The live transcript roots the attached pointer snapshot authorizes.
+    index_source_roots: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1119,6 +1248,8 @@ def attach_lake_for_query(
     *,
     corpus_root: Path,
     all_corpora: bool,
+    index: bool = False,
+    index_agent: str | None = None,
 ) -> LakeReader | LakeUnavailable:
     """Attach the published lake ``READ_ONLY`` for ``query``, or say why not.
 
@@ -1137,11 +1268,25 @@ def attach_lake_for_query(
         _attach(con, layout.reader_catalog_path, layout.data_dir, read_only=True)
     except _duckdb.Error as exc:
         return LakeUnavailable(f"the lake at {layout.root} did not attach: {exc}")
-    stale = lake_info_mismatches(_read_info(con))
+    info = _read_info(con)
+    stale = lake_info_mismatches(info)
     known = _read_corpora(con)
+    selected = None if all_corpora else corpus_root.name
     reason: str | None = None
-    if stale:
+    if index != ("index_schema" in info):
+        reason = f"unexpected lake format at {layout.root}"
+    elif index and (stale_index := _index_schema_mismatches(info)):
+        reason = f"the index schema is stale ({', '.join(stale_index)}); run atif-sql index to rebuild it"
+    elif stale:
         reason = f"the lake's schema is stale ({', '.join(stale)}); materialize rebuilds it"
+    elif index_agent is not None and not all_corpora:
+        known = {name: item for name, item in known.items() if item.agent == index_agent}
+        preferred = known.get(corpus_root.name)
+        if preferred is not None:
+            known = {preferred.name: preferred}
+        if not known:
+            reason = f"the index holds no corpus for agent {index_agent!r}"
+        selected = next(iter(known)) if len(known) == 1 else None
     elif not all_corpora:
         current = known.get(corpus_root.name)
         if current is None:
@@ -1152,10 +1297,15 @@ def attach_lake_for_query(
         _detach(con)
         return LakeUnavailable(reason)
     return LakeReader(
-        corpus=None if all_corpora else corpus_root.name,
+        corpus=selected,
         grants=_snapshot_files(con),
         corpora=tuple(sorted(known)),
         corpus_roots=tuple(known[name].root for name in sorted(known)),
+        index_source_roots=tuple(
+            Path(info[INDEX_SOURCE_PREFIX + name])
+            for name in sorted(known)
+            if index and (selected is None or name == selected)
+        ),
     )
 
 
@@ -1174,9 +1324,17 @@ def register_lake_raw(con: duckdb.DuckDBPyConnection, reader: LakeReader) -> Raw
         if reader.corpus is None
         else SqlFragment(f" WHERE {CORPUS_COLUMN} = {sql_literal(reader.corpus)}")
     )
+    if reader.index_source_roots and reader.corpus is None:
+        names = ", ".join(sql_literal(name) for name in reader.corpora)
+        where = SqlFragment(f" WHERE {CORPUS_COLUMN} IN ({names})")
     for table in LAKE_TABLES:
+        projection = (
+            INDEX_READER_SQL[table.name]
+            if reader.index_source_roots
+            else READER_SELECT_SQL[table.name]
+        )
         con.execute(
-            f"CREATE OR REPLACE VIEW {table.relation} AS {READER_SELECT_SQL[table.name]}{where};"  # nosec B608 - constants; the corpus is a sql_literal
+            f"CREATE OR REPLACE VIEW {table.relation} AS {projection}{where};"  # nosec B608 - constants; the corpus is a sql_literal
         )
     return RawSources(
         columnar_session_ids=(),
@@ -1421,6 +1579,24 @@ def _snapshot_count(con: duckdb.DuckDBPyConnection) -> int:
     return int(row[0]) if row else 0
 
 
+def _compact_files(con: duckdb.DuckDBPyConnection) -> None:
+    alias = sql_literal(LAKE_ALIAS)
+    with _file_maintenance(con):
+        con.execute(f"CALL ducklake_merge_adjacent_files({alias});")
+        con.execute(f"CALL ducklake_rewrite_data_files({alias});")
+        con.execute(f"CALL ducklake_merge_adjacent_files({alias});")
+
+
+def _cleanup_old_files(con: duckdb.DuckDBPyConnection) -> None:
+    alias = sql_literal(LAKE_ALIAS)
+    con.execute(
+        f"CALL ducklake_cleanup_old_files({alias}, older_than => now() - INTERVAL {int(CLEANUP_GRACE_HOURS)} HOUR);"
+    )
+    con.execute(
+        f"CALL ducklake_delete_orphaned_files({alias}, older_than => now() - INTERVAL {int(CLEANUP_GRACE_HOURS)} HOUR);"
+    )
+
+
 def compact_lake(
     layout: LakeLayout,
     *,
@@ -1444,19 +1620,11 @@ def compact_lake(
         with _writer_connection(memory_limit_bytes) as con:
             _attach(con, layout.catalog_path, layout.data_dir, read_only=False)
             files_before, snapshots_before = _count_live_files(con), _snapshot_count(con)
-            with _file_maintenance(con):
-                con.execute(f"CALL ducklake_merge_adjacent_files({alias});")
-                con.execute(f"CALL ducklake_rewrite_data_files({alias});")
-                con.execute(f"CALL ducklake_merge_adjacent_files({alias});")
+            _compact_files(con)
             con.execute(
                 f"CALL ducklake_expire_snapshots({alias}, older_than => now() - INTERVAL {int(expire_older_than_days)} DAY);"
             )
-            con.execute(
-                f"CALL ducklake_cleanup_old_files({alias}, older_than => now() - INTERVAL {int(CLEANUP_GRACE_HOURS)} HOUR);"
-            )
-            con.execute(
-                f"CALL ducklake_delete_orphaned_files({alias}, older_than => now() - INTERVAL {int(CLEANUP_GRACE_HOURS)} HOUR);"
-            )
+            _cleanup_old_files(con)
             files_after, snapshots_after = _count_live_files(con), _snapshot_count(con)
             _detach(con)
         _publish_reader_catalog(layout)

@@ -348,6 +348,7 @@ source = { editable = "packages/atif-duck" }
 dependencies = [
     { name = "duckdb" },
     { name = "loguru" },
+    { name = "numpy" },
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -359,6 +360,7 @@ dependencies = [
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.0,<3" },
     { name = "loguru", specifier = ">=0.7.3" },
+    { name = "numpy", specifier = ">=2.0" },
     { name = "pyarrow", specifier = ">=23.0.1" },
     { name = "pydantic", specifier = ">=2.13.2" },
     { name = "pydantic-settings", specifier = ">=2.13.1" },
@@ -451,6 +453,7 @@ dependencies = [
     { name = "duckdb" },
     { name = "imagesize" },
     { name = "loguru" },
+    { name = "numpy" },
     { name = "polars" },
     { name = "pyarrow" },
     { name = "pydantic" },
@@ -497,6 +500,7 @@ requires-dist = [
     { name = "duckdb", specifier = ">=2.0.0,<3" },
     { name = "imagesize", specifier = ">=2.0" },
     { name = "loguru", specifier = ">=0.7.3" },
+    { name = "numpy", specifier = ">=2.0" },
     { name = "pillow", marker = "extra == 'local'", specifier = ">=12.3.0" },
     { name = "polars", specifier = ">=1.40.0" },
     { name = "pyarrow", specifier = ">=23.0.1" },

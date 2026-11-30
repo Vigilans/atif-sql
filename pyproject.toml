@@ -46,6 +46,7 @@ dependencies = [
     "duckdb>=2.0.0,<3",
     "imagesize>=2.0",
     "loguru>=0.7.3",
+    "numpy>=2.0",
     "polars>=1.40.0",
     "pyarrow>=23.0.1",
     "pydantic-settings>=2.13.1",

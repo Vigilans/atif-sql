@@ -338,6 +338,29 @@ READER_SELECT_SQL: dict[str, SqlFragment] = {
     for t in LAKE_TABLES
 }
 
+# The pointer lake owns two additional physical columns. Its readers return the
+# corresponding payload at the public column's original position and type.
+INDEX_DEREFERENCE = {
+    "reasoning_content": "coalesce(reasoning_content, _deref_ref(_reasoning_ref))",
+    "content": "coalesce(content, json_extract(_deref_ref(_content_ref), '$'))",
+}
+INDEX_READER_SQL: dict[str, SqlFragment] = {
+    **READER_SELECT_SQL,
+    **{
+        table.name: SqlFragment(
+            "SELECT "  # noqa: S608  # nosec B608 - lake schema constants only
+            + ", ".join(
+                f"{INDEX_DEREFERENCE.get(c.name, c.name)} AS {c.source}" for c in table.payload
+            )
+            + f", session_id FROM {LAKE_ALIAS}.{table.name}"
+        )
+        for table in LAKE_TABLES
+        if table.name in ("steps", "tool_results")
+    },
+}
+INDEX_SOURCE_PREFIX = "index_source:"
+INDEX_SCHEMA = "1"
+
 #: Per-session ``(session_id, rows, content hash)`` over the registry's raw
 #: relation, columns cast as the load casts them. ``sum(hash(...))`` rather
 #: than ``bit_xor``: order-free like an XOR, but two identical rows do not

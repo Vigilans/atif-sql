@@ -52,6 +52,8 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, override
 import zstandard
 from loguru import logger
 
+from atif_converter.domain.source_refs import SourceRecord
+
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable, Iterable
 
@@ -78,7 +80,9 @@ def text_stream(binary: io.RawIOBase | io.BufferedIOBase, path: Path) -> io.Text
     stream: Any = binary
     if path.name.endswith(".zst"):
         stream = zstandard.ZstdDecompressor().stream_reader(stream, read_across_frames=True)
-    return io.TextIOWrapper(io.BufferedReader(stream, _HASH_CHUNK_BYTES), encoding="utf-8")
+    return io.TextIOWrapper(
+        io.BufferedReader(stream, _HASH_CHUNK_BYTES), encoding="utf-8", newline=""
+    )
 
 
 def discover_session_files(session_jsonl: Path) -> list[Path]:
@@ -205,7 +209,7 @@ def _fingerprint(path: Path, tee: Callable[[bytes], object] | None = None) -> Fi
     )
 
 
-def parse_jsonl_records(lines: Iterable[str], path: Path) -> list[Any]:
+def parse_jsonl_records(lines: Iterable[str], path: Path, *, pointer: bool = False) -> list[Any]:
     """Parse JSONL lines the way harbor's reading loop does.
 
     Blank lines are skipped; a line that is not JSON is logged at debug and
@@ -218,18 +222,35 @@ def parse_jsonl_records(lines: Iterable[str], path: Path) -> list[Any]:
     inside a JSON string. Callers pass the handle, never ``read().splitlines()``.
     """
     records: list[Any] = []
+    offset = 0
+    absolute_path = str(path.absolute()) if pointer else ""
     for line in lines:
+        data = line.encode("utf-8") if pointer else b""
+        start = offset
+        offset += len(data)
         stripped = line.strip()
         if not stripped:
             continue
         try:
-            records.append(json.loads(stripped))
+            record = json.loads(stripped)
+            if pointer and isinstance(record, dict):
+                span = {
+                    "path": absolute_path,
+                    "kind": "jsonl_zst" if path.suffix == ".zst" else "jsonl",
+                    "off": start,
+                    "len": len(data),
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                }
+                record = SourceRecord(record, span)
+            records.append(record)
         except json.JSONDecodeError as exc:
             logger.debug("Skipping malformed JSONL line in {}: {}", path, exc)
     return records
 
 
-def _read_and_fingerprint(path: Path) -> tuple[FileFingerprint, list[Any]]:
+def _read_and_fingerprint(
+    path: Path, *, pointer: bool = False
+) -> tuple[FileFingerprint, list[Any]]:
     """One pass over ``path``: stat, then hash and parse the same bytes.
 
     The stat is taken BEFORE the read so an append that lands between the two
@@ -242,7 +263,11 @@ def _read_and_fingerprint(path: Path) -> tuple[FileFingerprint, list[Any]]:
         path.open("rb", buffering=0) as raw,
         text_stream(_DigestingReader(raw, digest), path) as handle,
     ):
-        records = parse_jsonl_records(handle, path)
+        records = (
+            parse_jsonl_records(handle, path, pointer=True)
+            if pointer
+            else parse_jsonl_records(handle, path)
+        )
     fingerprint = FileFingerprint(
         mtime_ns=stat.st_mtime_ns,
         size=stat.st_size,
@@ -360,7 +385,9 @@ def _session_files(session_jsonl: Path, extra_files: Iterable[Path]) -> list[Pat
     return files
 
 
-def load_session(session_jsonl: Path, extra_files: Iterable[Path] = ()) -> LoadedSession:
+def load_session(
+    session_jsonl: Path, extra_files: Iterable[Path] = (), *, pointer: bool = False
+) -> LoadedSession:
     """Read every discovered file once: fingerprint and parse in a single pass.
 
     ``extra_files`` are the session's transcripts outside the main one's side
@@ -374,7 +401,9 @@ def load_session(session_jsonl: Path, extra_files: Iterable[Path] = ()) -> Loade
     fingerprints: dict[Path, FileFingerprint] = {}
     records_by_file: dict[Path, list[Any]] = {}
     for path in _session_files(session_jsonl, extra_files):
-        fingerprints[path], records_by_file[path] = _read_and_fingerprint(path)
+        fingerprints[path], records_by_file[path] = (
+            _read_and_fingerprint(path, pointer=True) if pointer else _read_and_fingerprint(path)
+        )
     sidecar_fingerprints: dict[Path, FileFingerprint] = {}
     sidecars: dict[Path, Any] = {}
     for path in discover_sidecar_files(session_jsonl):

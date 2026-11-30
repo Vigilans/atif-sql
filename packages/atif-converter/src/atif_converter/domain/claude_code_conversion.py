@@ -97,6 +97,7 @@ from atif_converter.domain.atif import (
     Trajectory,
 )
 from atif_converter.domain.blobs import lifted_part
+from atif_converter.domain.source_refs import SourceRecord
 
 #: The schema version harbor 0.23.0 stamps on a Claude Code trajectory.
 SCHEMA_VERSION = "ATIF-v1.7"
@@ -274,9 +275,10 @@ def _stringify(value: Any) -> str:
     return dumped
 
 
-def _extract_text_reasoning_tool_uses(
+def extract_text_reasoning_tool_uses(
     content: Any,
 ) -> tuple[str, str | None, list[dict[str, Any]]]:
+    """Separate dialogue, joined reasoning and tool calls from a Claude message."""
     if isinstance(content, str):
         text = content.strip()
         return text, None, []
@@ -409,7 +411,7 @@ def _tool_result_parts(content: list[Any]) -> list[ContentPart] | None:
     return parts if has_media else None
 
 
-def _format_tool_result(
+def format_tool_result(
     block: dict[str, Any], tool_use_result: Any
 ) -> tuple[str | list[ContentPart] | None, dict[str, Any] | None]:
     """A ``tool_result`` block's observation content and harbor's metadata for it.
@@ -703,8 +705,10 @@ def _normalize_assistant_event(
     event: dict[str, Any], message: dict[str, Any], state: _NormalizationState
 ) -> None:
     timestamp = event.get("timestamp")
-    text, reasoning, tool_blocks = _extract_text_reasoning_tool_uses(message.get("content"))
+    text, reasoning, tool_blocks = extract_text_reasoning_tool_uses(message.get("content"))
 
+    if reasoning and isinstance(event, SourceRecord):
+        reasoning = event.selector("claude_reasoning")
     msg_id = message.get("id")
     if msg_id and msg_id in state.seen_message_ids:
         metrics = None
@@ -805,11 +809,13 @@ def _normalize_assistant_event(
 
 
 def _normalize_tool_result_block(
-    block: dict[str, Any], event: dict[str, Any], state: _NormalizationState
+    block: dict[str, Any], position: int, event: dict[str, Any], state: _NormalizationState
 ) -> None:
     timestamp = event.get("timestamp")
     call_id = block.get("tool_use_id")
-    formatted_output, metadata = _format_tool_result(block, event.get("toolUseResult"))
+    formatted_output, metadata = format_tool_result(block, event.get("toolUseResult"))
+    if formatted_output is not None and isinstance(event, SourceRecord):
+        formatted_output = event.selector(position)
     call_info = state.pending_calls.pop(call_id, None) if call_id else None
     if call_info is not None:
         # Matched a pending tool call: attach the result in place on its
@@ -927,9 +933,9 @@ def _normalize_user_event(
         return
 
     if isinstance(content, list):
-        for block in content:
+        for position, block in enumerate(content):
             if isinstance(block, dict) and block.get("type") == "tool_result":
-                _normalize_tool_result_block(block, event, state)
+                _normalize_tool_result_block(block, position, event, state)
         text_message = user_message_content(content)
         if text_message:
             state.normalized_events.append(

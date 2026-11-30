@@ -55,6 +55,7 @@ from atif_converter.domain.session_events import (
     codex_session_events,
     session_events_jsonl_lines,
 )
+from atif_converter.domain.source_refs import externalize_refs
 from atif_converter.domain.trajectory_tree import iter_trajectories
 from atif_converter.infrastructure.codex_adapter import convert_codex_stream
 from atif_converter.infrastructure.codex_census import (
@@ -193,6 +194,7 @@ def convert_codex_and_audit(
     *,
     source_files: Sequence[Path] = (),
     archive: SourceArchiveWriter | None = None,
+    pointer: bool = False,
 ) -> tuple[ConversionResult, LossReport]:
     """Convert ``rollout_jsonl`` to ATIF and produce its loss accounting.
 
@@ -220,7 +222,7 @@ def convert_codex_and_audit(
             read and the end of the audit, so the artifacts would not
             describe the rollout as it stands.
     """
-    loaded = read_session(rollout_jsonl, source_files)
+    loaded = read_session(rollout_jsonl, source_files, pointer=pointer)
     snapshot = loaded.snapshot
     base = snapshot.base
     stream = assemble_codex_session(
@@ -264,14 +266,17 @@ def convert_codex_and_audit(
     mark_codex_session(enriched, stream, record_keys)
     del records, loaded, events, stream
     _refuse_if_mutated(snapshot, archive)
+    validation_errors = validate_trajectory(enriched)
+    if pointer:
+        externalize_refs(enriched)
 
     return (
         ConversionResult(
             trajectory=enriched,
-            validation_errors=validate_trajectory(enriched),
+            validation_errors=validation_errors,
             edges_lines=edges_lines,
             events_lines=events_lines,
-            blobs=collector.blobs,
+            blobs=() if pointer else collector.blobs,
         ),
         report,
     )

@@ -93,7 +93,9 @@ def validate_trajectory(trajectory: dict[str, Any]) -> tuple[str, ...]:
     return () if ok else tuple(str(e) for e in validator.errors)
 
 
-def read_session(session_jsonl: Path, extra_files: Sequence[Path] = ()) -> LoadedSession:
+def read_session(
+    session_jsonl: Path, extra_files: Sequence[Path] = (), *, pointer: bool = False
+) -> LoadedSession:
     """Read one session's files once, fingerprinted and parsed in the same pass.
 
     The reader half of the seam: :func:`convert_loaded_session` converts what
@@ -112,6 +114,8 @@ def read_session(session_jsonl: Path, extra_files: Sequence[Path] = ()) -> Loade
     """
     require_transcript_file(session_jsonl)
     try:
+        if pointer:
+            return load_session(session_jsonl, extra_files, pointer=True)
         return load_session(session_jsonl, extra_files)
     except (UnicodeDecodeError, zstandard.ZstdError) as exc:
         msg = f"conversion failed for {session_jsonl}"

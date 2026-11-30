@@ -76,6 +76,7 @@ def isolated_lake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """
     lake_root = tmp_path / "isolated-lake"
     monkeypatch.setenv("ATIF_SQL_LAKE_ROOT", str(lake_root))
+    monkeypatch.setenv("ATIF_SQL_INDEX_ROOT", str(tmp_path / "isolated-index"))
     monkeypatch.setenv("ATIF_SQL_CORPUS_BASE", str(tmp_path / "isolated-corpus-base"))
     return lake_root
 
