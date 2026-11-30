@@ -34,10 +34,10 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
+from atif_conformance.allowlist import HARNESS_KEYS
 from atif_conformance.model import Options
 from atif_conformance.registry import leg_names, source_names
 from atif_conformance.runner import run, selected_legs, selected_sources
-from atif_converter.domain.agents import AgentSource
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -65,7 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--agent",
         action="append",
-        choices=[agent.value for agent in AgentSource],
+        choices=[agent.value for agent in HARNESS_KEYS],
         help="whose sessions to run (repeatable; default: both)",
     )
     parser.add_argument(
@@ -132,7 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _options(arguments: argparse.Namespace, workdir: Path) -> Options:
-    chosen_agents = arguments.agent or [agent.value for agent in AgentSource]
+    chosen_agents = arguments.agent or [agent.value for agent in HARNESS_KEYS]
     chosen_sources = arguments.source or list(source_names())
     chosen_legs = arguments.leg or list(leg_names())
     expected = {
@@ -143,7 +143,7 @@ def _options(arguments: argparse.Namespace, workdir: Path) -> Options:
     return Options(
         repo_root=REPO_ROOT,
         workdir=workdir,
-        agents=tuple(agent for agent in AgentSource if agent.value in chosen_agents),
+        agents=tuple(agent for agent in HARNESS_KEYS if agent.value in chosen_agents),
         sources=tuple(name for name in source_names() if name in chosen_sources),
         legs=tuple(name for name in leg_names() if name in chosen_legs),
         offline=arguments.offline,

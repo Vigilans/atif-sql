@@ -137,7 +137,7 @@ class TestAdapterRouting:
         calls: list[Path] = []
 
         def _stub(
-            path: Path, *, source_files: object = (), archive: object = None
+            path: Path, *, source_files: object = (), archive: object = None, pointer: bool = False
         ) -> tuple[ConversionResult, LossReport]:
             calls.append(path)
             return (
@@ -181,7 +181,7 @@ class TestAdapterRouting:
         seen: dict[str, object] = {}
 
         def _stub(
-            path: Path, *, include_subagents: bool, archive: object = None
+            path: Path, *, include_subagents: bool, archive: object = None, pointer: bool = False
         ) -> tuple[ConversionResult, LossReport]:
             seen["path"] = path
             seen["include_subagents"] = include_subagents

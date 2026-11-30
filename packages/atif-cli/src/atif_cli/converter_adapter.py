@@ -2,28 +2,9 @@
 
 """The port-adapter seam: atif-converter's real converters behind atif-corpus's port.
 
-atif-corpus may never import atif-converter (import-linter independence
-contract), so its materialize use case is written against
-:class:`atif_corpus.domain.ports.ConverterPort`. This module — living in the
-one package allowed to import both — adapts the real
-:func:`atif_converter.application.convert_and_audit` (Claude Code) and
-:func:`atif_converter.application.convert_codex.convert_codex_and_audit`
-(Codex CLI) to that port.
-
-ONE PORT, TWO AGENTS. The port takes a path and returns contract-shaped
-artifacts, and that is all materialization needs to know: which agent wrote the
-transcript changes which use case runs, not what comes back. So the agent is
-chosen once, here, when the adapter is constructed — a corpus root holds one
-agent's sessions by construction, so no per-session dispatch is needed and a
-mixed pass is not a state this seam can reach.
-
-THE AGENT ARGUMENT IS NORMALIZED BY VALUE, and that is load-bearing rather than
-defensive. ``AgentSource`` is a deliberate TWIN: atif-converter has one copy and
-atif-corpus has another, because the independence contract forbids either from
-importing the other. Two enum classes with equal values are still two classes,
-so ``settings.agent is AgentSource.CODEX`` is FALSE when ``settings`` came from
-atif-corpus — which silently routed a Codex pass into the Claude Code converter
-until this seam started converting the value instead of comparing the object.
+The agent value selects a native converter for direct conversions, materialization
+and pointer indexing. Normalize it by value because the converter and corpus
+packages own independent copies of AgentSource.
 
 Mapping decisions (ConversionResult -> ConversionOutput):
 
@@ -63,8 +44,14 @@ from typing import TYPE_CHECKING
 
 from atif_converter.application.convert_and_audit import convert_and_audit
 from atif_converter.application.convert_codex import convert_codex_and_audit
+from atif_converter.application.convert_extra_jsonl import convert_extra_jsonl_and_audit
+from atif_converter.application.convert_sqlite import convert_sqlite_and_audit
 from atif_converter.domain.agents import DEFAULT_AGENT, AgentSource
-from atif_converter.domain.errors import EmptySessionError, TrajectoryValidationError
+from atif_converter.domain.errors import (
+    EmptySessionError,
+    InvalidSessionInput,
+    TrajectoryValidationError,
+)
 from atif_converter.infrastructure.source_archive import SourceArchiveWriter
 from atif_corpus.domain.ports import (
     ArchivedSource,
@@ -77,6 +64,9 @@ from atif_corpus.domain.ports import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
+
+    from atif_converter.domain.fidelity import LossReport
+    from atif_converter.infrastructure.harbor_adapter import ConversionResult
 
 
 class RealConverter:
@@ -96,6 +86,44 @@ class RealConverter:
         #: string from a caller, resolves to THIS package's member — see the
         #: module docstring.
         self.agent = AgentSource(str(agent))
+
+    def audit(
+        self,
+        path: Path,
+        *,
+        source_files: Sequence[Path] = (),
+        archive: SourceArchiveWriter | None = None,
+        pointer: bool = False,
+        confined_root: Path | None = None,
+        session_id: str | None = None,
+    ) -> tuple[ConversionResult, LossReport]:
+        """Select the native reader and return its ATIF trajectory and fidelity audit."""
+        if self.agent in (AgentSource.COPILOT, AgentSource.HERMES):
+            # Discovery identifies one row of a shared store as <database>/<session id>.
+            if path.parent in source_files:
+                path, session_id = path.parent, path.name
+            if self.agent is AgentSource.HERMES or path.suffix == ".db":
+                return convert_sqlite_and_audit(
+                    path,
+                    agent=self.agent,
+                    session_id=session_id,
+                    pointer=pointer,
+                    confined_root=confined_root,
+                )
+        if session_id is not None:
+            msg = "--session-id selects a SQLite session"
+            raise InvalidSessionInput(msg)
+        if self.agent is AgentSource.CLAUDE_CODE:
+            return convert_and_audit(
+                path, include_subagents=self.include_subagents, archive=archive, pointer=pointer
+            )
+        if self.agent is AgentSource.CODEX:
+            return convert_codex_and_audit(
+                path, source_files=source_files, archive=archive, pointer=pointer
+            )
+        return convert_extra_jsonl_and_audit(
+            path, agent=self.agent, archive=archive, pointer=pointer, confined_root=confined_root
+        )
 
     def convert(
         self,
@@ -128,14 +156,7 @@ class RealConverter:
             else SourceArchiveWriter(archive_dir, base=source_base(session_jsonl, source_files))
         )
         try:
-            if self.agent is AgentSource.CODEX:
-                result, report = convert_codex_and_audit(
-                    session_jsonl, source_files=source_files, archive=archive
-                )
-            else:
-                result, report = convert_and_audit(
-                    session_jsonl, include_subagents=self.include_subagents, archive=archive
-                )
+            result, report = self.audit(session_jsonl, source_files=source_files, archive=archive)
         except EmptySessionError as error:
             raise EmptySourceError(str(error)) from error
         if result.validation_errors:

@@ -50,7 +50,7 @@ from atif_converter.domain.codex_fidelity import (
     CodexRecordType,
 )
 from atif_converter.domain.codex_nested_calls import NESTED_CALL_ITEM_TYPES
-from atif_converter.domain.fidelity import CONVERTIBLE_RECORD_TYPES, RecordType
+from atif_converter.domain.fidelity import CONVERTIBLE_RECORD_TYPES, RecordType, wire_name
 from atif_converter.domain.session_events import (
     CLAUDE_ATTACHMENT_TYPES,
     CLAUDE_SYSTEM_SUBTYPES,
@@ -326,7 +326,9 @@ class TestClaudeCodeAgreesWithTheCode:
 
         _result, report = convert_and_audit(session)
 
-        counts = {record_type.value: count for record_type, count in report.record_counts.items()}
+        counts = {
+            wire_name(record_type): count for record_type, count in report.record_counts.items()
+        }
         assert counts == {**dict.fromkeys(names, 1), "other": 1}
         whole = [name for name in names if name in CLAUDE_WHOLE_RECORD_TYPES]
         assert report.records_converted == 2
@@ -387,6 +389,8 @@ class TestCodexAgreesWithTheCode:
 
         _result, report = convert_codex_and_audit(rollout)
 
-        counts = {record_type.value: count for record_type, count in report.record_counts.items()}
+        counts = {
+            wire_name(record_type): count for record_type, count in report.record_counts.items()
+        }
         assert set(counts) == {*names, "other"}
         assert counts["other"] == 1

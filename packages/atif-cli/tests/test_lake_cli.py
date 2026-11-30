@@ -16,6 +16,7 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -242,6 +243,93 @@ class TestMaterializeKeepsTheLakeCurrent:
         assert after[0]["n"] == before[0]["n"] + 1
         sessions = _query("SELECT session_id FROM sessions ORDER BY 1", lake_corpus, capsys)
         assert [row["session_id"] for row in sessions] == [SESSION_A, SESSION_B, SESSION_C]
+        verify(fmt="json")  # type: ignore[arg-type]
+        assert _json(capsys)["clean"] is True
+
+    def test_interrupted_swap_keeps_lake_rows_until_repaired(
+        self, source_root: Path, lake_corpus: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        sql = f"SELECT uuid, type FROM messages WHERE session_id = '{SESSION_A}' ORDER BY uuid"
+        before = _query(sql, lake_corpus, capsys)
+        assert before
+        session = lake_corpus / "sessions" / SESSION_A
+        shutil.rmtree(session)
+        report = _materialize(source_root, lake_corpus, capsys, sessions=SESSION_B)
+        assert report["lake_synced"] == 0 and not session.exists()
+        assert _query(sql, lake_corpus, capsys) == before
+        report = _materialize(source_root, lake_corpus, capsys)
+        assert report["materialized"] == report["lake_synced"] == 1
+        assert session.is_dir() and _query(sql, lake_corpus, capsys) == before
+        verify(fmt="json")  # type: ignore[arg-type]
+        assert _json(capsys)["clean"] is True
+
+    @pytest.mark.parametrize("force", [False, True])
+    def test_rewinding_the_last_message_withdraws_the_session(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], *, force: bool
+    ) -> None:
+        database = tmp_path / "state.db"
+        with contextlib.closing(sqlite3.connect(database)) as db:
+            db.executescript("""
+                CREATE TABLE sessions(id TEXT PRIMARY KEY);
+                CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id TEXT, role TEXT,
+                                      content TEXT, timestamp REAL, active INTEGER, compacted INTEGER);
+                INSERT INTO sessions VALUES ('rewound'), ('retained');
+                INSERT INTO messages VALUES (1,'rewound','user','old turn',1,1,0),
+                                            (2,'retained','user','sibling turn',2,1,0);
+            """)
+        corpus = tmp_path / "corpus"
+        options = {"agent": "hermes", "workers": 1, "quiesce_seconds": 0}
+        assert _materialize(database, corpus, capsys, **options)["materialized"] == 2
+        rebuild(corpus_root=[corpus], fmt="json")  # type: ignore[arg-type]
+        capsys.readouterr()
+        counts = "SELECT (SELECT count(*) FROM sessions WHERE session_id='rewound') AS sessions, (SELECT count(*) FROM steps WHERE session_id='rewound') AS steps"
+        assert _query(counts, corpus, capsys) == [{"sessions": 1, "steps": 1}]
+        with contextlib.closing(sqlite3.connect(database)) as db, db:
+            db.execute("UPDATE messages SET active = 0 WHERE session_id = 'rewound'")
+        report = _materialize(database, corpus, capsys, force=force, lake=not force, **options)
+        assert report["empty_session_ids"] == ["rewound"]
+        assert not (corpus / "sessions/rewound").exists()
+        assert _query(counts, corpus, capsys, lake=False) == [{"sessions": 0, "steps": 0}]
+        if force:
+            # A later pass reconciles a withdrawal published while the lake was offline.
+            report = _materialize(database, corpus, capsys, **options)
+        assert report["lake_synced"] >= 1
+        assert _query(counts, corpus, capsys) == [{"sessions": 0, "steps": 0}]
+        verify(fmt="json")  # type: ignore[arg-type]
+        assert _json(capsys)["clean"] is True
+
+    def test_withdrawal_survives_no_lake_pass_and_source_deletion(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        database = tmp_path / "state.db"
+        with contextlib.closing(sqlite3.connect(database)) as db:
+            db.executescript("""
+                CREATE TABLE sessions(id TEXT PRIMARY KEY);
+                CREATE TABLE messages(id INTEGER PRIMARY KEY, session_id TEXT, role TEXT,
+                                      content TEXT, timestamp REAL, active INTEGER, compacted INTEGER);
+                INSERT INTO sessions VALUES ('s'), ('sibling');
+                INSERT INTO messages VALUES (1,'s','user','old turn',1,1,0),
+                                            (2,'sibling','user','sibling turn',2,1,0);
+            """)
+        corpus = tmp_path / "corpus"
+        options = {"agent": "hermes", "workers": 1, "quiesce_seconds": 0}
+        assert _materialize(database, corpus, capsys, **options)["materialized"] == 2
+        rebuild(corpus_root=[corpus], fmt="json")  # type: ignore[arg-type]
+        capsys.readouterr()
+        rows = "SELECT count(*) AS n FROM steps WHERE session_id='s'"
+        assert _query(rows, corpus, capsys) == [{"n": 1}]
+        with contextlib.closing(sqlite3.connect(database)) as db, db:
+            db.execute("UPDATE messages SET active = 0 WHERE session_id = 's'")
+        report = _materialize(database, corpus, capsys, lake=False, **options)
+        assert report["empty_session_ids"] == ["s"]
+        assert json.loads((corpus / "empty_sessions.json").read_bytes())["s"]["withdrawn"] is True
+        with contextlib.closing(sqlite3.connect(database)) as db, db:
+            db.execute("DELETE FROM messages WHERE session_id = 's'")
+            db.execute("DELETE FROM sessions WHERE id = 's'")
+        report = _materialize(database, corpus, capsys, **options)
+        assert report["lake_synced"] >= 1 and report["lake_pending"] == 0
+        assert _query(rows, corpus, capsys) == [{"n": 0}]
+        assert "s" not in json.loads((corpus / "empty_sessions.json").read_bytes())
         verify(fmt="json")  # type: ignore[arg-type]
         assert _json(capsys)["clean"] is True
 

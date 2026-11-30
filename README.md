@@ -142,13 +142,9 @@ A corpus written by an earlier version keeps working as it is; `status` counts i
 single-process path. The pool doesn't change a byte of output: every worker writes the same
 artifacts through the same per-session staging directory and atomic rename.
 
-### Codex CLI transcripts
+### Select a transcript format
 
-`convert`, `materialize`, and `status` all take `--agent claude-code|codex`,
-defaulting to `claude-code`. Pick `codex` and both roots move with it: the source
-becomes `$CODEX_HOME` (default `~/.codex`) `/sessions`, and the corpus becomes
-`~/.atif-sql/corpus/codex`. An explicit `--source-root`, `--corpus-root`, or the
-matching `ATIF_SQL_*` env var still wins.
+`convert`, `materialize`, `index`, `status`, and `query` take `--agent`. Choose `claude-code` (the default), `codex`, `copilot`, `hermes`, `openclaw`, or `pi`. Each agent reads its native source root and uses a corpus named for that root. `index --all-agents` discovers all available roots. See the [CLI reference](docs/reference/cli.md) for the source formats and paths.
 
 ```bash
 atif-sql materialize --agent codex
@@ -158,7 +154,7 @@ atif-sql query --agent codex "SELECT agent, count(*) FROM sessions GROUP BY 1"
 
 Each agent defaults to its own corpus directory, and one `query` reads one
 corpus. Pass `--corpus-root` to pick which, or `--agent codex` to get the Codex
-default. Given the same `--corpus-root`, both agents' `materialize` passes share
+default. Given the same `--corpus-root`, different agents' `materialize` passes share
 one corpus, and `sessions.agent` tells their sessions apart. `--all-corpora` reads
 every corpus the lake holds at once, and `sessions.corpus` says which one a
 row came from.

@@ -28,6 +28,7 @@ from conformance_helpers import (
     write_records,
 )
 
+from atif_conformance.allowlist import HARNESS_KEYS
 from atif_conformance.model import Point, Result, Status
 from atif_conformance.report import EXIT_DRIFT, EXIT_NOT_RUN, EXIT_PASS, Report
 from atif_conformance.runner import run
@@ -232,7 +233,7 @@ class TestLinesThatWereNotRead:
             text[index] = text[index][: len(text[index]) // 2] + "\n"
         path.write_text("".join(text), encoding="utf-8")
 
-    @pytest.mark.parametrize("agent", list(AgentSource))
+    @pytest.mark.parametrize("agent", list(HARNESS_KEYS))
     def test_a_whole_line_that_is_not_json_makes_the_scan_not_run(
         self, tmp_path: Path, agent: AgentSource
     ) -> None:

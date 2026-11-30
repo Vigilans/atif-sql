@@ -34,7 +34,7 @@ import pydantic
 import pytest
 from conformance_helpers import REPO_ROOT, make_options
 
-from atif_conformance.allowlist import load_known_shapes
+from atif_conformance.allowlist import HARNESS_KEYS, load_known_shapes
 from atif_conformance.isolated import (
     RETURNCODE_NOT_STARTED,
     RETURNCODE_TIMED_OUT,
@@ -135,7 +135,7 @@ def _context(
     *,
     harbor: str | None = None,
     sources: tuple[str, ...] = ("fixtures",),
-    agents: tuple[AgentSource, ...] = tuple(AgentSource),
+    agents: tuple[AgentSource, ...] = tuple(HARNESS_KEYS),
 ) -> LegContext:
     """A leg context over the fixtures, as the runner builds it."""
     options = make_options(

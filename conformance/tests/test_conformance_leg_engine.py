@@ -42,6 +42,7 @@ from conformance_helpers import (
 )
 
 from atif_cli.converter_adapter import RealConverter
+from atif_conformance.allowlist import HARNESS_KEYS
 from atif_conformance.engine import corpus as corpus_module, lake as lake_module, surface
 from atif_conformance.legs import engine as engine_leg
 from atif_conformance.model import Point, Status
@@ -114,7 +115,7 @@ def clean_run(tmp_path_factory: pytest.TempPathFactory) -> CleanRun:
         for name in [name for name in os.environ if name.startswith("ATIF_SQL_")]:
             patch.delenv(name)
         started = time.perf_counter()
-        report = run_engine(workdir, agents=tuple(AgentSource))
+        report = run_engine(workdir, agents=tuple(HARNESS_KEYS))
         seconds = time.perf_counter() - started
     return CleanRun(report, home, workdir, seconds, fixtures_before)
 

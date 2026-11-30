@@ -126,8 +126,8 @@ The composition root: it declares five of its six siblings as `==`-pinned depend
 (`packages/atif-cli/pyproject.toml:33-37`) and wires every cross-package seam: the `ConverterPort`
 adapter, the clock, version pins, the DuckDB connection (`packages/atif-cli/src/atif_cli/app.py:7-9`).
 The commands hang off one cyclopts `App`: `@app.command` functions from `convert`
-(`packages/atif-cli/src/atif_cli/app.py:971`) to `schema` (`:2961`), plus the `cron`, `lake`, and
-`corpus` sub-apps registered at `:108-113`, with `main` (`:3035`) exposed as the single console
+(`packages/atif-cli/src/atif_cli/app.py:971`) to `schema` (`:2958`), plus the `cron`, `lake`, and
+`corpus` sub-apps registered at `:108-113`, with `main` (`:3032`) exposed as the single console
 script named `atif-sql` (`pyproject.toml:75`). Heavy imports (duckdb, the ATIF models through
 atif-converter, pydantic through atif-corpus) are deferred into the command bodies that use them so
 `schema`, `--help`, and `--version` stay on a lean import graph that a fresh-interpreter test pins
@@ -155,7 +155,7 @@ atif-converter, pydantic through atif-corpus) are deferred into the command bodi
   `duckdb.Error` (`packages/atif-cli/src/atif_cli/duck_errors.py:32`).
 - `packages/atif-cli/src/atif_cli/converter_adapter.py`: `RealConverter` adapts
   atif-converter's two use cases, one per agent, to atif-corpus's port, the one place allowed to
-  import both (`packages/atif-cli/src/atif_cli/converter_adapter.py:82`).
+  import both (`packages/atif-cli/src/atif_cli/converter_adapter.py:72`).
 - `packages/atif-cli/src/atif_cli/errors.py`: `EXIT_CODES` and the `ClassifiedError` shape,
   pure and free of any `atif_*` import (`packages/atif-cli/src/atif_cli/errors.py:30`, `:70`).
 - `packages/atif-cli/src/atif_cli/__main__.py`: `python -m atif_cli` reaching the same `main`
@@ -216,10 +216,10 @@ per-session reader otherwise.
 ## atif-corpus
 
 One materialization pass is sweep, scan, plan, convert, write, advance watermark, and `materialize` is
-that pass (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1577`). The decision half
+that pass (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1791`). The decision half
 is pure: the domain never stats a file and never reads a clock, so `build_plan` partitions scanned
 sessions into to-materialize, up-to-date, and skipped-live deterministically from mtimes in epoch
-nanoseconds plus an injected now (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:188`). The
+nanoseconds plus an injected now (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:216`). The
 write half is atomic by construction: artifacts land in a temp session directory that is renamed into
 place, and every writer fsyncs the tmp file before the rename and the directory after, because
 atif-duck reads the corpus with no locks and no journal
@@ -232,22 +232,22 @@ with its copy and copies whatever differs, so a failed or killed hand-over is ca
 pass. What counts as a transcript, and how deep
 under the source root it sits, is one value object per agent (depth 1 for Claude Code's
 `<project>/<session>.jsonl`, depth 3 for Codex's `<YYYY>/<MM>/<DD>` nesting;
-`packages/atif-corpus/src/atif_corpus/domain/source_layout.py:149-163`), so the scanner walks either
-layout without branching on the agent, and `layout_for` refuses an agent that has none (`:181-183`).
+`packages/atif-corpus/src/atif_corpus/domain/source_layout.py:172-186`), so the scanner walks either
+layout without branching on the agent, and `layout_for` refuses an agent that has none (`:208-210`).
 The agent enum itself is an AST-pinned twin of the converter's, since the independence contract
 forbids the import (`packages/atif-corpus/src/atif_corpus/domain/agents.py:25`).
 
 - `packages/atif-corpus/src/atif_corpus/application/materialize.py`: the pass itself
-  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1577`), the report value object
-  (`:253`), and the public `read_watermark` its consumers call (`:375`).
+  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1791`), the report value object
+  (`:254`), and the public `read_watermark` its consumers call (`:376`).
 - `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py`: the only place this
   member stats the source corpus
   (`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:5`); `SourceScan` keeps a
   genuinely absent transcript separate from a failed `stat`, so a transient error never marks a live
-  session as source-removed (`:99`).
+  session as source-removed (`:107`).
 - `packages/atif-corpus/src/atif_corpus/domain/sessions.py`: `SessionSource`
-  (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:44`), `QuiescencePolicy` (`:76`),
-  `MaterializationPlan` (`:123`), and `build_plan` (`:188`).
+  (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:44`), `QuiescencePolicy` (`:101`),
+  `MaterializationPlan` (`:148`), and `build_plan` (`:216`).
 - `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py`: tmp-sibling write,
   fsync, rename, for files (plain and zstd-compressed) and whole directories.
 - `packages/atif-corpus/src/atif_corpus/infrastructure/compress_artifacts.py`: compresses an
@@ -322,13 +322,13 @@ a dev dependency, for the identity test only.
   imports it (`packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:5-7`).
 - `packages/atif-converter/src/atif_converter/infrastructure/raw_records.py`: the one raw
   reader the census, edges emitter, and enrichment share, with `mutated_files` as the race check
-  (`packages/atif-converter/src/atif_converter/infrastructure/raw_records.py:363`, `:458`).
+  (`packages/atif-converter/src/atif_converter/infrastructure/raw_records.py:413`, `:508`).
 - `packages/atif-converter/src/atif_converter/application/convert_and_audit.py`: the use
   case (`packages/atif-converter/src/atif_converter/application/convert_and_audit.py:242`) and its
   refusal on any mid-window mutation (`:223`).
 - `packages/atif-converter/src/atif_converter/domain/fidelity.py`: `RecordType`
   (`packages/atif-converter/src/atif_converter/domain/fidelity.py:26`), `FidelityGap`
-  (`:83`), and the `LossReport` value object (`:146`).
+  (`:83`), and the `LossReport` value object (`:144`).
 - `packages/atif-converter/src/atif_converter/domain/edges.py`: one `edges.jsonl` line per
   raw record, key order fixed by the contract
   (`packages/atif-converter/src/atif_converter/domain/edges.py:22`).

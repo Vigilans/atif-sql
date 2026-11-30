@@ -50,11 +50,19 @@ separate fields so a caller cannot accidentally treat one as the other.
 
 from __future__ import annotations
 
+import fcntl
+import hashlib
 import json
 import os
+import sqlite3
 import stat
-from contextlib import ExitStack
+import struct
+import sys
+from contextlib import ExitStack, closing
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from typing import IO, TYPE_CHECKING, Any, TypedDict
 
@@ -73,7 +81,7 @@ from atif_corpus.domain.source_layout import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
+    from io import BufferedReader
 
 #: The side-dir files whose mtimes are part of a session's watermark: the
 #: side-file transcripts, and the ``agent-*.meta.json`` sidecars the converter
@@ -229,7 +237,7 @@ def _transcript_dirs(
     """
     level = [source_root]
     unlistable: list[str] = []
-    for _ in range(layout.transcript_depth):
+    for depth in range(layout.transcript_depth):
         next_level: list[Path] = []
         for directory in level:
             entries = _list_dir(directory)
@@ -237,9 +245,14 @@ def _transcript_dirs(
                 unlistable.append(str(directory))
                 continue
             next_level.extend(
-                entry for entry in entries if entry.is_dir(follow_symlinks=not confined)
+                entry
+                for entry in entries
+                if layout.accepts_directory(entry.name, depth)
+                and entry.is_dir(follow_symlinks=not confined)
             )
         level = sorted(next_level)
+    if layout.agent is AgentSource.PI and str(source_root) not in unlistable:
+        level.append(source_root)
     return level, unlistable
 
 
@@ -275,16 +288,29 @@ def scan_sources(
     symlinked transcripts and directories and reuses unchanged Codex headers.
     """
     confined = rollout_cache is not None
-    if not source_root.is_dir(follow_symlinks=not confined):
+    database = source_root / layout.database_name if layout.database_name else None
+    file_root = layout.agent is AgentSource.HERMES and source_root.is_file(
+        follow_symlinks=not confined
+    )
+    if file_root:
+        database = source_root
+    elif not source_root.is_dir(follow_symlinks=not confined):
         if rollout_cache is not None:
             rollout_cache.clear()
         logger.debug("scan: source root {} does not exist", source_root)
         return SourceScan()
 
-    transcript_dirs, unlistable = _transcript_dirs(source_root, layout, confined=confined)
+    transcript_dirs, unlistable = (
+        ([], [])
+        if layout.agent is AgentSource.HERMES
+        else _transcript_dirs(source_root, layout, confined=confined)
+    )
     if layout.agent is AgentSource.CODEX:
         return _scan_codex(source_root, transcript_dirs, unlistable, rollout_cache)
 
+    if layout.agent is AgentSource.COPILOT and unlistable:
+        # Until session-state can be listed, any database row might have a richer events file.
+        database = None
     sessions: list[SessionSource] = []
     unreadable: dict[str, str] = {}
     rejected: list[str] = []
@@ -292,9 +318,11 @@ def scan_sources(
         transcripts = _transcripts(transcript_dir, layout)
         if transcripts is None:
             unlistable.append(str(transcript_dir))
+            if layout.agent is AgentSource.COPILOT:
+                unreadable[transcript_dir.name] = str(transcript_dir / "events.jsonl")
             continue
         for main_jsonl in transcripts:
-            session_id = layout.session_id(main_jsonl.name)
+            session_id = layout.session_id(main_jsonl.name, parent=transcript_dir.name)
             if session_id is None:
                 logger.debug(
                     "scan: {} is not a {} transcript name; skipping",
@@ -318,6 +346,19 @@ def scan_sources(
                 continue
             try:
                 mtimes = _session_mtimes(main_jsonl, layout, confined=confined)
+                shared: tuple[str, ...] = ()
+                transcript_mtime: int | None = None
+                if mtimes is not None and layout.agent is AgentSource.OPENCLAW:
+                    metadata = transcript_dir / "sessions.json"
+                    if confined and metadata.is_symlink():
+                        msg = f"symlinked session index {metadata}"
+                        raise PermissionError(msg)
+                    if (mtime := _mtime_ns(metadata)) is not None:
+                        # The shared index changes with every sibling's chat; only the
+                        # transcript's own writes keep this session from being quiet.
+                        transcript_mtime = max(mtimes.values())
+                        mtimes[str(metadata)] = mtime
+                        shared = (str(metadata),)
             except OSError as error:
                 logger.warning(
                     "scan: cannot stat sources of session {} ({}); skipping this pass "
@@ -334,8 +375,34 @@ def scan_sources(
                     session_id=session_id,
                     session_jsonl=str(main_jsonl),
                     source_mtimes=mtimes,
+                    shared_files=shared,
+                    session_timestamp_ns=transcript_mtime,
                 )
             )
+    if database is not None:
+        covered = {s.session_id for s in sessions} | unreadable.keys()
+        try:
+            rows, db_mtimes = _database_inventory(database, layout.agent, confined=confined)
+        except FileNotFoundError:
+            pass
+        except (sqlite3.Error, OSError) as error:
+            logger.warning("scan: cannot read session inventory {} ({})", database, error)
+            unlistable.append(str(database))
+        else:
+            for row_id, (timestamp, revision) in rows.items():
+                if not isinstance(row_id, str) or session_id_rejection(row_id):
+                    rejected.append(str(row_id))
+                elif row_id not in covered:
+                    sessions.append(
+                        SessionSource(
+                            row_id,
+                            str(database / row_id),
+                            db_mtimes,
+                            tuple(db_mtimes),
+                            timestamp,
+                            revision,
+                        )
+                    )
     sessions.sort(key=lambda s: s.session_id)
     logger.debug(
         "scan: {} sessions ({} unreadable, {} unlistable dirs, {} rejected names) under {} as {}",
@@ -377,6 +444,249 @@ def _first_line(stream: IO[bytes] | zstandard.ZstdDecompressionReader) -> bytes:
     return b"".join(chunks)
 
 
+def _confined_file(path: Path, files: ExitStack) -> tuple[int, BufferedReader]:
+    """Pin each directory before opening its child, including the final regular file."""
+    absolute = path.absolute()
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    directory = os.open(absolute.anchor, flags | os.O_DIRECTORY)
+    files.callback(os.close, directory)
+    for part in absolute.parts[1:-1]:
+        directory = os.open(part, flags | os.O_DIRECTORY, dir_fd=directory)
+        files.callback(os.close, directory)
+    fd = os.open(absolute.name, flags, dir_fd=directory)
+    raw = files.enter_context(open(fd, "rb"))  # noqa: PTH123, SIM115 - ExitStack owns the pinned fd
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        msg = f"non-regular source {path}"
+        raise PermissionError(msg)
+    return directory, raw
+
+
+_FLOCK = "hhqqii"  # struct flock on 64-bit Linux
+_SQLITE_HEADER = 100
+_WAL_HEADER = 32
+_SHM_HEADER = 136
+
+
+def _range_locked(fd: int, start: int, length: int, *, lock_type: int = fcntl.F_WRLCK) -> bool:
+    """Whether another process holds a conflicting POSIX lock over the byte range."""
+    probe = struct.pack(_FLOCK, lock_type, os.SEEK_SET, start, length, 0, 0)
+    return struct.unpack(_FLOCK, fcntl.fcntl(fd, fcntl.F_GETLK, probe))[0] != fcntl.F_UNLCK
+
+
+def _require_whole_main_file(directory: int, name: str) -> None:
+    """Refuse a main file that a WAL checkpoint may be rewriting page by page."""
+    try:
+        wal = os.stat(f"{name}-wal", dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(wal.st_mode):
+        msg = "non-regular SQLite WAL file"
+        raise sqlite3.DatabaseError(msg)
+    if wal.st_size <= _WAL_HEADER:
+        return
+    recovery = "SQLite WAL recovery required before immutable read"
+    try:
+        shm = os.open(f"{name}-shm", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
+    except OSError:
+        raise sqlite3.DatabaseError(recovery) from None
+    try:
+        info = os.fstat(shm)
+        if not stat.S_ISREG(info.st_mode) or info.st_size < _SHM_HEADER:
+            raise sqlite3.DatabaseError(recovery)
+        if _range_locked(shm, 121, 2):  # WAL_CKPT_LOCK, WAL_RECOVER_LOCK
+            msg = "SQLite checkpoint in progress"
+            raise sqlite3.DatabaseError(msg)
+        header = os.pread(shm, _SHM_HEADER, 0)
+    finally:
+        os.close(shm)
+    if header[:48] != header[48:96] or header[12] != 1:
+        raise sqlite3.DatabaseError(recovery)
+    max_frame = int.from_bytes(header[16:20], sys.byteorder)
+    backfilled = int.from_bytes(header[96:100], sys.byteorder)
+    if 0 < backfilled < max_frame:
+        msg = "SQLite main file holds a partial WAL checkpoint"
+        raise sqlite3.DatabaseError(msg)
+
+
+def _immutable_database(directory: int, name: str, fd: int, stack: ExitStack) -> sqlite3.Connection:
+    """Expose the pinned main database to SQLite in a private directory without its journals."""
+    copied = False
+
+    def state() -> tuple[int, int, int, int, bytes]:
+        info = os.fstat(fd)
+        # Any link or unlink of this inode, ours or a concurrent reader's, bumps its ctime.
+        ctime = info.st_ctime_ns if copied else 0
+        return (info.st_ino, info.st_size, info.st_mtime_ns, ctime, os.pread(fd, _SQLITE_HEADER, 0))
+
+    if _range_locked(fd, 0x40000000, 512, lock_type=fcntl.F_RDLCK):
+        msg = "SQLite database is locked by a writer"
+        raise sqlite3.DatabaseError(msg)
+    _require_whole_main_file(directory, name)
+    before = state()
+
+    def verify_unchanged() -> None:
+        _require_whole_main_file(directory, name)
+        if state() != baseline:
+            msg = "SQLite main file changed while reading"
+            raise sqlite3.DatabaseError(msg)
+
+    private = Path(stack.enter_context(TemporaryDirectory(prefix="atif-sqlite-")))
+    dest = private / "main.db"
+    private_fd = os.open(private, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    stack.callback(os.close, private_fd)
+    try:
+        os.link(name, dest.name, src_dir_fd=directory, dst_dir_fd=private_fd, follow_symlinks=False)
+    except OSError:
+        offset = 0
+        with dest.open("xb") as copy:
+            while offset < before[1]:
+                chunk = os.pread(fd, min(1024 * 1024, before[1] - offset), offset)
+                if not chunk:
+                    msg = "SQLite main file truncated while copying"
+                    raise sqlite3.DatabaseError(msg) from None
+                copy.write(chunk)
+                offset += len(chunk)
+        copied = True
+        baseline = state()
+        if baseline[:3] != before[:3] or baseline[4] != before[4]:
+            msg = "SQLite main file changed while copying"
+            raise sqlite3.DatabaseError(msg) from None
+        verify_unchanged()
+    else:
+        baseline = state()
+        if baseline != before or not os.path.samestat(
+            os.fstat(fd), dest.stat(follow_symlinks=False)
+        ):
+            msg = "SQLite source changed before linking"
+            raise sqlite3.DatabaseError(msg)
+        # SQLite skips locks for immutable databases. Discard results if a writer changed this inode.
+        stack.callback(verify_unchanged)
+    return stack.enter_context(
+        closing(sqlite3.connect(dest.as_uri() + "?mode=ro&immutable=1", uri=True))
+    )
+
+
+def _timestamp_ns(value: object) -> int | None:
+    """Native Unix seconds (Hermes) or an ISO timestamp (Copilot)."""
+    try:
+        if isinstance(value, str):
+            instant = datetime.fromisoformat(value)
+            value = (instant if instant.tzinfo else instant.replace(tzinfo=UTC)).timestamp()
+        if isinstance(value, int | float):
+            return int(value * 1_000_000_000)
+    except (OverflowError, ValueError):
+        pass
+    return None
+
+
+def _inventory_columns(db: sqlite3.Connection, table: str) -> dict[str, int]:
+    if not db.execute(
+        "SELECT 1 FROM pragma_table_list(?) WHERE schema='main' AND type='table'", (table,)
+    ).fetchone():
+        return {}
+    return dict(db.execute("SELECT name, pk FROM pragma_table_info(?)", (table,)))
+
+
+def _database_inventory(
+    path: Path, agent: AgentSource, *, confined: bool
+) -> tuple[dict[object, tuple[int | None, int]], dict[str, int]]:
+    with ExitStack() as files:
+        if confined:
+            directory, raw = _confined_file(path, files)
+            mtimes = {str(path): os.fstat(raw.fileno()).st_mtime_ns}
+            db = _immutable_database(directory, path.name, raw.fileno(), files)
+        else:
+            mtimes = {str(path): path.stat().st_mtime_ns}
+            wal = path.with_name(path.name + "-wal")
+            if (mtime := _mtime_ns(wal)) is not None:
+                mtimes[str(wal)] = mtime
+            uri = f"{path.absolute().as_uri()}?mode=ro"
+            db = files.enter_context(closing(sqlite3.connect(uri, uri=True)))
+        db.setconfig(sqlite3.SQLITE_DBCONFIG_TRUSTED_SCHEMA, False)  # noqa: FBT003 - positional-only API
+        db.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_VIEW, False)  # noqa: FBT003 - positional-only API
+        db.execute("BEGIN")
+        columns = _inventory_columns(db, "sessions")
+        if not columns:
+            msg = "expected a sessions table"
+            raise sqlite3.DatabaseError(msg)
+        key = "id" if "id" in columns else "session_id"
+        times = [
+            col for col in ("updated_at", "created_at", "ended_at", "started_at") if col in columns
+        ]
+        metadata = [col for col in ("cwd", "branch", "title", "name", "platform") if col in columns]
+        projection = ", ".join((key, *times, *metadata))
+        sql = f"SELECT {projection} FROM main.sessions"  # noqa: S608  # nosec B608 - fixed column names
+        activity: dict[object, int | None] = {}
+        revisions: dict[object, hashlib.blake2b] = {}
+        for row in db.execute(sql):
+            activity[row[0]] = max(
+                (
+                    ns
+                    for value in row[1 : 1 + len(times)]
+                    if (ns := _timestamp_ns(value)) is not None
+                ),
+                default=None,
+            )
+            revisions[row[0]] = hashlib.blake2b(repr(row).encode(), digest_size=8)
+        table = "turns" if agent is AgentSource.COPILOT else "messages"
+        children = _inventory_columns(db, table)
+        fk = next((col for col in ("session_id", "session") if col in children), None)
+        if fk:
+            timestamp = next(
+                (col for col in ("timestamp", "created_at") if col in children), "NULL"
+            )
+            row_key = "id" if children.get("id") == 1 and sum(children.values()) == 1 else "rowid"
+            fields = [
+                col
+                for col in (
+                    "id",
+                    "role",
+                    "position",
+                    "turn_index",
+                    "active",
+                    "compacted",
+                    "tool_call_id",
+                )
+                if col in children and col != row_key
+            ]
+            payloads = (
+                "content",
+                "text",
+                "reasoning_content",
+                "reasoning",
+                "tool_calls",
+                "user_message",
+                "assistant_response",
+            )
+
+            def cell_digest(cell: bytes | None) -> bytes | None:
+                return None if cell is None else hashlib.blake2b(cell, digest_size=16).digest()
+
+            db.create_function("_atif_digest", 1, cell_digest, deterministic=True)
+            visible = "1"
+            if table == "messages" and {"active", "compacted"} <= children.keys():
+                visible = "NOT (COALESCE(active, 1) = 0 AND COALESCE(compacted, 0) = 0)"
+            digests = [
+                f"CASE WHEN {visible} THEN _atif_digest(CAST({col} AS BLOB)) END"
+                for col in payloads
+                if col in children
+            ]
+            projection = ", ".join((fk, timestamp, visible, row_key, *fields, *digests))
+            sql = f"SELECT {projection} FROM main.{table} ORDER BY {row_key}"  # noqa: S608  # nosec B608 - fixed table and column names
+            for row in db.execute(sql):
+                sid, value = row[:2]
+                if sid in revisions:
+                    revisions[sid].update(repr(row if row[2] else row[:4]).encode())
+                    ns = _timestamp_ns(value)
+                    previous = activity[sid]
+                    if ns is not None and (previous is None or ns > previous):
+                        activity[sid] = ns
+        return {
+            sid: (activity[sid], int.from_bytes(digest.digest()))
+            for sid, digest in revisions.items()
+        }, mtimes
+
+
 def _first_record(path: Path, *, confined: bool) -> dict[str, Any] | None:
     """The rollout's first JSON record, or ``None`` when it does not parse as one.
 
@@ -384,22 +694,7 @@ def _first_record(path: Path, *, confined: bool) -> dict[str, Any] | None:
     unreadable rollout from one that records no ids.
     """
     with ExitStack() as files:
-        if confined:
-            # A client can replace a directory between discovery and this open.
-            absolute = path.absolute()
-            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
-            directory = os.open(absolute.anchor, flags | os.O_DIRECTORY)
-            files.callback(os.close, directory)
-            for part in absolute.parts[1:-1]:
-                directory = os.open(part, flags | os.O_DIRECTORY, dir_fd=directory)
-                files.callback(os.close, directory)
-            fd = os.open(absolute.name, flags, dir_fd=directory)
-            raw = files.enter_context(os.fdopen(fd, "rb"))
-            if not stat.S_ISREG(os.fstat(fd).st_mode):
-                msg = f"non-regular rollout {path}"
-                raise PermissionError(msg)
-        else:
-            raw = files.enter_context(path.open("rb"))
+        raw = _confined_file(path, files)[1] if confined else files.enter_context(path.open("rb"))
         try:
             if path.name.endswith(".zst"):
                 line = _first_line(zstandard.ZstdDecompressor().stream_reader(raw))

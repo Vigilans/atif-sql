@@ -9,7 +9,7 @@ from pathlib import Path
 
 from conformance_helpers import make_options
 
-from atif_conformance.allowlist import load_known_shapes
+from atif_conformance.allowlist import HARNESS_KEYS, load_known_shapes
 from atif_conformance.model import FixHere, Point, Result, Status
 from atif_conformance.report import (
     EXIT_DRIFT,
@@ -22,7 +22,7 @@ from atif_conformance.runner import run
 from atif_converter.domain.agents import AgentSource
 
 #: The CLI version each agent's fixtures are stamped with: the allowlist's ``verified_through``.
-_VERIFIED = {agent: load_known_shapes().for_agent(agent).verified_through for agent in AgentSource}
+_VERIFIED = {agent: load_known_shapes().for_agent(agent).verified_through for agent in HARNESS_KEYS}
 
 _PASS = Result(Point.CODEX, "0.175.0", "keys", Status.PASS, ("every key | is listed",), source="x")
 _DRIFT = Result(

@@ -33,6 +33,10 @@ class AgentSource(StrEnum):
 
     CLAUDE_CODE = "claude-code"
     CODEX = "codex"
+    COPILOT = "copilot"
+    HERMES = "hermes"
+    OPENCLAW = "openclaw"
+    PI = "pi"
 
 
 #: The agent assumed when a caller names none — the interactive corpus nearly

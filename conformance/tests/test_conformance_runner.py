@@ -27,7 +27,7 @@ from conformance_helpers import (
     write_records,
 )
 
-from atif_conformance.allowlist import load_known_shapes
+from atif_conformance.allowlist import HARNESS_KEYS, load_known_shapes
 from atif_conformance.model import (
     FixHere,
     Leg,
@@ -45,7 +45,7 @@ from atif_conformance.runner import run, selected_legs, selected_sources
 from atif_converter.domain.agents import AgentSource
 
 #: The CLI version each agent's fixtures are stamped with: the allowlist's ``verified_through``.
-_VERIFIED = {agent: load_known_shapes().for_agent(agent).verified_through for agent in AgentSource}
+_VERIFIED = {agent: load_known_shapes().for_agent(agent).verified_through for agent in HARNESS_KEYS}
 
 #: The two legs that read session files and their conversions, and need no lake.
 _SESSION_LEGS = ("shapes", "convert")

@@ -9,9 +9,9 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from atif_conformance.allowlist import HARNESS_KEYS
 from atif_conformance.model import Options
 from atif_conformance.registry import leg_names, source_names
-from atif_converter.domain.agents import AgentSource
 
 #: Repository root: ``conformance/tests/`` is two levels below it.
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -74,7 +74,7 @@ def make_options(workdir: Path, **overrides: Any) -> Options:
     values: dict[str, Any] = {
         "repo_root": REPO_ROOT,
         "workdir": workdir,
-        "agents": tuple(AgentSource),
+        "agents": tuple(HARNESS_KEYS),
         "sources": source_names(),
         "legs": leg_names(),
     }

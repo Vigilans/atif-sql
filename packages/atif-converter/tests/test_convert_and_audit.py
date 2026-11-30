@@ -23,7 +23,7 @@ import pytest
 
 from atif_converter.application.convert_and_audit import convert_and_audit
 from atif_converter.domain.errors import InvalidSessionInput
-from atif_converter.domain.fidelity import FidelityGap, LossReport, RecordType
+from atif_converter.domain.fidelity import FidelityGap, LossReport, RecordType, wire_name
 from atif_converter.domain.trajectory_tree import iter_steps
 from atif_converter.infrastructure.harbor_adapter import ConversionResult
 
@@ -132,7 +132,7 @@ class TestLossReport:
         assert report.subagent_files_found == 2
         assert report.subagent_files_convertible == 2
         assert report.workflow_subagent_files_found == 1
-        assert "workflow_subagents_missed" not in {gap.value for gap in report.gaps_observed}
+        assert "workflow_subagents_missed" not in {wire_name(gap) for gap in report.gaps_observed}
 
     def test_raw_harbor_is_still_blind_to_workflow_files(self, synthetic_session: Path) -> None:
         """An ORACLE fact, not a gap: harbor's own discovery misses workflow-nested

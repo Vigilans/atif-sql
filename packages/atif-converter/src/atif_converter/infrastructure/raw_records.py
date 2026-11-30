@@ -45,6 +45,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, override
@@ -52,10 +54,12 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, override
 import zstandard
 from loguru import logger
 
+from atif_converter.domain.errors import SourceMutatedDuringConversion
 from atif_converter.domain.source_refs import SourceRecord
+from atif_converter.infrastructure.confined_file import confined_fds
 
 if TYPE_CHECKING:
-    from collections.abc import Buffer, Callable, Iterable
+    from collections.abc import Buffer, Callable, Generator, Iterable
 
     from atif_converter.infrastructure.source_archive import SourceArchiveWriter
 
@@ -191,12 +195,18 @@ class _DigestingReader(io.RawIOBase):
 
 def _content_hash(path: Path, tee: Callable[[bytes], object] | None = None) -> bytes:
     """Digest of ``path``'s bytes; each chunk also goes to ``tee`` when one is given."""
-    digest = _new_digest()
     with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(_HASH_CHUNK_BYTES), b""):
-            digest.update(chunk)
-            if tee is not None:
-                tee(chunk)
+        return _stream_hash(handle, tee)
+
+
+def _stream_hash(
+    handle: io.BufferedReader | io.FileIO, tee: Callable[[bytes], object] | None = None
+) -> bytes:
+    digest = _new_digest()
+    for chunk in iter(lambda: handle.read(_HASH_CHUNK_BYTES), b""):
+        digest.update(chunk)
+        if tee is not None:
+            tee(chunk)
     return digest.digest()
 
 
@@ -209,7 +219,13 @@ def _fingerprint(path: Path, tee: Callable[[bytes], object] | None = None) -> Fi
     )
 
 
-def parse_jsonl_records(lines: Iterable[str], path: Path, *, pointer: bool = False) -> list[Any]:
+class JsonlRecords(list[Any]):
+    """Parsed records plus the count of non-blank lines that were not JSON."""
+
+    malformed: int = 0
+
+
+def parse_jsonl_records(lines: Iterable[str], path: Path, *, pointer: bool = False) -> JsonlRecords:
     """Parse JSONL lines the way harbor's reading loop does.
 
     Blank lines are skipped; a line that is not JSON is logged at debug and
@@ -221,7 +237,7 @@ def parse_jsonl_records(lines: Iterable[str], path: Path, *, pointer: bool = Fal
     would also split on U+2028 / U+2029 / form feed, which are legal unescaped
     inside a JSON string. Callers pass the handle, never ``read().splitlines()``.
     """
-    records: list[Any] = []
+    records = JsonlRecords()
     offset = 0
     absolute_path = str(path.absolute()) if pointer else ""
     for line in lines:
@@ -244,12 +260,13 @@ def parse_jsonl_records(lines: Iterable[str], path: Path, *, pointer: bool = Fal
                 record = SourceRecord(record, span)
             records.append(record)
         except json.JSONDecodeError as exc:
+            records.malformed += 1
             logger.debug("Skipping malformed JSONL line in {}: {}", path, exc)
     return records
 
 
 def _read_and_fingerprint(
-    path: Path, *, pointer: bool = False
+    path: Path, *, pointer: bool = False, confined_root: Path | None = None
 ) -> tuple[FileFingerprint, list[Any]]:
     """One pass over ``path``: stat, then hash and parse the same bytes.
 
@@ -257,12 +274,12 @@ def _read_and_fingerprint(
     still shows as movement when the post-conversion re-check compares stats;
     the digest covers the bytes the parser actually saw.
     """
-    stat = path.stat()
     digest = _new_digest()
     with (
-        path.open("rb", buffering=0) as raw,
+        native_source_file(path, confined_root) as raw,
         text_stream(_DigestingReader(raw, digest), path) as handle,
     ):
+        stat = os.fstat(raw.fileno())
         records = (
             parse_jsonl_records(handle, path, pointer=True)
             if pointer
@@ -274,6 +291,39 @@ def _read_and_fingerprint(
         content_hash=digest.digest(),
     )
     return fingerprint, records
+
+
+@contextmanager
+def native_source_file(path: Path, root: Path | None) -> Generator[io.FileIO]:
+    """Read the regular file pinned beneath the registered root in confined mode."""
+    with ExitStack() as stack:
+        raw = (
+            path.open("rb", buffering=0)
+            if root is None
+            else io.FileIO(confined_fds(path, root, stack)[1], "rb", closefd=False)
+        )
+        with raw:
+            yield raw
+
+
+@contextmanager
+def native_transcript(
+    path: Path, *, pointer: bool, archive: SourceArchiveWriter | None, confined_root: Path | None
+) -> Generator[list[Any]]:
+    """Read just this transcript, then re-check and optionally archive its bytes."""
+    before, records = _read_and_fingerprint(path, pointer=pointer, confined_root=confined_root)
+    yield records
+    with native_source_file(path, confined_root) as raw:
+        stat = os.fstat(raw.fileno())
+        if archive is None:
+            digest = _stream_hash(raw)
+        else:
+            with archive.member(path) as sink:
+                digest = _stream_hash(raw, sink)
+            archive.record(path, size=stat.st_size, sha256=digest)
+        after = FileFingerprint(stat.st_mtime_ns, stat.st_size, digest)
+    if after != before:
+        raise SourceMutatedDuringConversion(path, (path,))
 
 
 def _parse_sidecar(data: bytes, path: Path) -> Any:
