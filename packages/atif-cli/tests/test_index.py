@@ -10,6 +10,7 @@ from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import duckdb
 import pytest
@@ -640,8 +641,25 @@ def test_refresh_exception_keeps_published_index_queryable(
 
     monkeypatch.setattr(index, "refresh_index_if_stale", fail_refresh)
     assert _run(capsys, "query", "SELECT session_id FROM sessions") == [{"session_id": "published"}]
+    (hit,) = _run(capsys, "search", "hello")
+    assert (
+        hit["session_id"],
+        hit["trajectory_id"],
+        hit["step_id"],
+        hit["snippet"],
+        hit["sim"],
+    ) == (
+        "published",
+        "published",
+        1,
+        "hello please run a tool",
+        None,
+    )
+    assert hit["score"] > 0
     with pytest.raises(SystemExit) as exc:
-        app(["search", "example", "--format", "json"], result_action="return_value")
+        app(
+            ["search", "example", "--mode", "vec", "--format", "json"], result_action="return_value"
+        )
     assert exc.value.code == 2
     assert '"no_embeddings"' in capsys.readouterr().err
 
@@ -676,6 +694,153 @@ def test_stale_index_reads_published_snapshot_while_refresh_lock_is_busy(
         assert json.loads(captured.out) == [{"content": None}]
         assert sum("stale" in line for line in captured.err.splitlines()) == 1
     assert _run(capsys, *query) == []
+
+
+def _embeddable_session(source: Path, session_id: str) -> Path:
+    path = write_synthetic_session(source, session_id)
+    text = f"Please embed the user message in synthetic session {session_id}."
+    path.write_text(path.read_text().replace("hello please run a tool", text))
+    return path
+
+
+@pytest.fixture
+def embed_provider(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    def vectors(texts: list[str]) -> list[list[float]]:
+        return [[1.0] * 256 for _ in texts]
+
+    provider = Mock(model_id="global.cohere.embed-v4:0", dimension=256)
+    provider.embed_documents = AsyncMock(side_effect=vectors)
+    build = Mock(return_value=provider)
+    monkeypatch.setenv("ATIF_SQL_EMBED_PROVIDER", "cohere")
+    monkeypatch.setenv("ATIF_SQL_OUTPUT_DIMENSION", "256")
+    monkeypatch.setattr("atif_embed.infrastructure.providers.build_embedder", build)
+    return build
+
+
+@pytest.mark.integration
+def test_index_embedding_opt_in_and_bounded_catchup(
+    tmp_path: Path,
+    index_root: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    embed_provider: Mock,
+) -> None:
+    source = tmp_path / "claude/projects"
+    first = _embeddable_session(source, "first")
+    index = ("index", "--workers", "1")
+    embed = ("embed", "--agent", "claude-code")
+    with monkeypatch.context() as env:
+        env.setenv("ATIF_SQL_OUTPUT_DIMENSION", "invalid")
+        assert _run(capsys, *index)["indexed"] == 1
+    assert _run(capsys, *index)["up_to_date"] == 1
+    store = index_root / "corpus" / corpus_slug(source) / "embeddings_lance"
+    plan = _run(capsys, *embed, "--dry-run")
+    assert (plan["discovery"], plan["store"], plan["candidates"]) == ("lake-full", str(store), 1)
+    assert not store.exists()
+    embed_provider.assert_not_called()
+
+    assert _run(capsys, *embed, "--all")["rows_processed"] == 1
+    assert (store / "embeddings.lance").is_dir()
+    watermark = store / "lake_watermark.json"
+    initial = json.loads(watermark.read_bytes())
+    assert initial["stored_rows"] == 1
+    documents = embed_provider.return_value.embed_documents
+    documents.reset_mock()
+    _embeddable_session(source, "second")
+    _embeddable_session(source, "third")
+    monkeypatch.setenv("ATIF_SQL_INDEX_EMBED_LIMIT", "1")
+    assert _run(capsys, *index)["indexed"] == 2
+    assert len(documents.call_args.args[0]) == 1
+    assert _run(capsys, *embed, "--dry-run")["candidates"] == 1
+    assert json.loads(watermark.read_bytes()) == initial
+
+    assert _run(capsys, *index)["up_to_date"] == 3
+    assert documents.call_count == 2
+    _run(capsys, *index)
+    caught_up = json.loads(watermark.read_bytes())
+    assert caught_up["snapshot_id"] > initial["snapshot_id"]
+    assert caught_up["stored_rows"] == 3
+    assert documents.call_count == 2
+    assert not (tmp_path / ".atif-sql/corpus" / corpus_slug(source)).exists()
+
+    first.unlink()
+    _run(capsys, *index)
+    preview = _run(capsys, *embed, "--prune-orphans")
+    assert (preview["orphans"], preview["deleted"], preview["pending_sessions"]) == (1, 0, 0)
+    assert _run(capsys, *embed, "--prune-orphans", "--no-dry-run")["deleted"] == 1
+    assert documents.call_count == 2
+
+
+@pytest.mark.integration
+def test_read_refresh_and_disabled_index_leave_embedding_to_explicit_index(
+    tmp_path: Path,
+    index_root: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    embed_provider: Mock,
+) -> None:
+    from atif_embed.domain.errors import EmbeddingProviderUnavailable
+
+    source = tmp_path / "custom-projects"
+    _embeddable_session(source, "initial")
+    index = ("index", "--source-root", str(source), "--workers", "1")
+    _run(capsys, *index)
+    assert _run(capsys, "embed", "--agent", "claude-code", "--all")["rows_processed"] == 1
+    store = index_root / "corpus" / corpus_slug(source) / "embeddings_lance"
+    watermark = store / "lake_watermark.json"
+    initial = watermark.read_bytes()
+    documents = embed_provider.return_value.embed_documents
+    documents.reset_mock()
+    _embeddable_session(source, "next")
+    monkeypatch.setenv("ATIF_SQL_INDEX_REFRESH_INTERVAL_SECONDS", "0")
+    assert _run(capsys, "query", "SELECT count(*) AS n FROM sessions") == [{"n": 2}]
+    _run(capsys, "search", "synthetic", "--mode", "lex")
+    monkeypatch.setenv("ATIF_SQL_INDEX_EMBED_LIMIT", "0")
+    assert _run(capsys, *index)["up_to_date"] == 2
+    documents.assert_not_called()
+    monkeypatch.delenv("ATIF_SQL_INDEX_EMBED_LIMIT")
+    documents.side_effect = EmbeddingProviderUnavailable("synthetic outage")
+    assert _run(capsys, *index)["up_to_date"] == 2
+    documents.assert_awaited_once()
+    assert watermark.read_bytes() == initial
+    assert _run(capsys, "embed", "--agent", "claude-code", "--dry-run")["candidates"] == 1
+
+
+@pytest.mark.integration
+def test_embed_all_indexed_agents_and_scope_errors(
+    tmp_path: Path, index_root: Path, capsys: pytest.CaptureFixture[str], embed_provider: Mock
+) -> None:
+    claude = tmp_path / "claude/projects"
+    codex = tmp_path / "codex/sessions"
+    _embeddable_session(claude, "claude-one")
+    rollout = write_rollout(codex, CODEX)
+    rollout.write_text(
+        rollout.read_text().replace("say ok", "Please embed the sole synthetic Codex user message.")
+    )
+    _run(capsys, "index", "--all-agents", "--workers", "1")
+    slugs = {corpus_slug(claude), corpus_slug(codex)}
+    report = _run(capsys, "embed", "--all-agents", "--dry-run")
+    assert {entry["corpus"] for entry in report["corpora"]} == slugs
+    for entry in report["corpora"]:
+        assert entry["store"] == str(index_root / "corpus" / entry["corpus"] / "embeddings_lance")
+        assert entry["candidates"] == 1
+    embed_provider.assert_not_called()
+    report = _run(capsys, "embed", "--all-agents", "--all")
+    assert {
+        entry["corpus"]: entry["rows_processed"] for entry in report["corpora"]
+    } == dict.fromkeys(slugs, 1)
+    report = _run(capsys, "embed", "--all-agents", "--prune-orphans")
+    assert {entry["corpus"]: entry["orphans"] for entry in report["corpora"]} == dict.fromkeys(
+        slugs, 0
+    )
+    for flags in (("--agent", "codex"), ("--corpus-root", str(tmp_path / "override"))):
+        with pytest.raises(SystemExit) as exc:
+            _run(capsys, "embed", "--all-agents", "--dry-run", *flags)
+        assert exc.value.code == 64
+        assert json.loads(capsys.readouterr().err)["error"]["kind"] == "invalid_input"
+    with pytest.raises(SystemExit):
+        _run(capsys, "embed", "--agent", "codex", "--no-lake", "--dry-run")
+    assert json.loads(capsys.readouterr().err)["error"]["message"]
 
 
 @pytest.mark.parametrize("workers", [1, 2])

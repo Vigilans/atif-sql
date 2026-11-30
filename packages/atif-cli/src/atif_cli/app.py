@@ -17,7 +17,7 @@ The thirteen registered commands include ten functions and the ``cron``, ``lake`
 * ``query``        SQL over the atif-duck views/macros with classified errors
 * ``analyze``      run the analytics pipelines — CALLS BEDROCK, spends money
 * ``embed``        backfill step embeddings into the Lance store — CALLS BEDROCK
-* ``search``       embed one query string, then kNN over the store — CALLS BEDROCK
+* ``search``       search step messages by keyword, vector, or both
 * ``examples``     derived, test-executed example queries (also ``query --examples``)
 * ``schema``       static catalog dump, no DuckDB bind, <50ms
 * ``cron``         sub-app: ``install`` (prints, never writes) and ``status``
@@ -28,7 +28,7 @@ The thirteen registered commands include ten functions and the ``cron``, ``lake`
 A command that reaches Bedrock is marked above because its spend is not
 recoverable. Each one guards itself differently: ``analyze`` defaults to a DRY
 RUN that only plans and estimates, a bare ``embed`` exits 64 rather than
-choosing a scope for the caller, and ``search`` embeds exactly one query
+choosing a scope for the caller, and ``search`` embeds at most one query
 string per invocation.
 
 Two agents
@@ -65,7 +65,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, NamedTuple
 
 import cyclopts
 
@@ -83,8 +83,10 @@ from atif_cli.output import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Callable, Generator, Iterable, Sequence
+    from typing import Never
 
+    from atif_cli.embed_lake import EmbedTarget
     from atif_corpus.application.materialize import MaterializationReport
     from atif_corpus.infrastructure.settings import CorpusSettings
     from atif_duck.infrastructure.dereference import DereferenceWarnings
@@ -374,6 +376,21 @@ def _query_resources() -> QueryResources:
     else:
         threads = _query_threads(memory)
     return QueryResources(memory_limit_bytes=memory, threads=threads)
+
+
+def _checked_query_resources(fmt: OutputFormat) -> QueryResources:
+    try:
+        return _query_resources()
+    except ValueError as exc:
+        err = ClassifiedError(
+            kind="invalid_input",
+            exit_code=EXIT_CODES["invalid_input"],
+            message=str(exc),
+            hint=f"{QUERY_MEMORY_LIMIT_ENV} takes a size such as 6GB or 512MiB; "
+            f"{QUERY_THREADS_ENV} takes a positive integer",
+        )
+        emit_error(err, fmt)
+        raise SystemExit(err.exit_code) from exc
 
 
 def _configure_query_resources(con: Any, resources: QueryResources, spill_dir: Path) -> None:
@@ -1748,7 +1765,7 @@ def query(
     requires: str | None = None,
     agent: str | None = None,
     corpus_root: Path | None = None,
-    all_corpora: bool | None = None,
+    all_corpora: Annotated[bool | None, cyclopts.Parameter(negative="--no-all-corpora")] = None,
     lake: Annotated[bool, cyclopts.Parameter(negative="--no-lake")] = True,
     fmt: Annotated[OutputFormat, cyclopts.Parameter(name="--format")] = OutputFormat.AUTO,
 ) -> None:
@@ -1889,18 +1906,7 @@ def query(
         raise SystemExit(EXIT_CODES["parse_error"])
 
     _refuse_root("query", fmt)
-    try:
-        resources = _query_resources()
-    except ValueError as exc:
-        err = ClassifiedError(
-            kind="invalid_input",
-            exit_code=EXIT_CODES["invalid_input"],
-            message=str(exc),
-            hint=f"{QUERY_MEMORY_LIMIT_ENV} takes a size such as 6GB or 512MiB; "
-            f"{QUERY_THREADS_ENV} takes a positive integer",
-        )
-        emit_error(err, fmt)
-        raise SystemExit(err.exit_code) from exc
+    resources = _checked_query_resources(fmt)
 
     import duckdb
 
@@ -1941,11 +1947,10 @@ def query(
                 sources = register(
                     con,
                     root,
-                    lance_uri=embed_settings.resolve_lance_uri(root),
                     expected_model=expected_model,
                     expected_dim=expected_dim,
                     lake=lake_reader,
-                    lance_uris=_embedding_stores(lake_reader, embed_settings),
+                    lance_uris=_embedding_stores(root, lake_reader, embed_settings),
                 )
                 _harden_query_connection(
                     con,
@@ -2013,21 +2018,15 @@ def _per_session_memory_hint(
     return dataclasses.replace(err, hint=PER_SESSION_MEMORY_HINT)
 
 
-def _embedding_stores(lake_reader: Any, embed_settings: Any) -> list[Path] | None:
-    """Every lake corpus's embeddings store, for a connection scoped to all corpora.
+def _embedding_stores(
+    root: Path, lake_reader: LakeReader | None, settings: EmbedSettings
+) -> list[Path]:
+    """Resolve vector stores for the same partitions as the attached steps."""
+    from atif_duck.infrastructure.registry import analytics_roots
 
-    ``None`` (bind the selected corpus's store, as before) unless the lake
-    reader spans every corpus and the stores follow the per-corpus layout;
-    ``ATIF_SQL_LANCE_URI`` names one store for all of them, so there is
-    nothing to join.
-    """
-    if (
-        lake_reader is None
-        or lake_reader.corpus is not None
-        or embed_settings.lance_uri is not None
-    ):
-        return None
-    return [embed_settings.resolve_lance_uri(root) for root in lake_reader.corpus_roots] or None
+    if settings.lance_uri is not None:
+        return [settings.lance_uri]
+    return [settings.resolve_lance_uri(path) for path in analytics_roots(root, lake_reader)]
 
 
 def _query_source(
@@ -2075,7 +2074,7 @@ def _query_source(
             cache = index_root()
             if LakeLayout(cache / "lake").exists():
                 return _query_index_source(con, settings, cache, all_corpora=all_corpora, fmt=fmt)
-            if not has_sessions and not durable.root.is_dir():
+            if not all_corpora and not has_sessions and not durable.root.is_dir():
                 err = ClassifiedError(
                     kind="runtime_error",
                     exit_code=EXIT_CODES["runtime_error"],
@@ -2089,7 +2088,7 @@ def _query_source(
             kind="lake_unavailable",
             exit_code=EXIT_CODES["lake_unavailable"],
             message=f"--all-corpora needs the lake: {attached.reason}",
-            hint="run `atif-sql lake rebuild`",
+            hint="run `atif-sql index` or `atif-sql lake rebuild`",
         )
         emit_error(err, fmt)
         raise SystemExit(err.exit_code)
@@ -2338,6 +2337,8 @@ def embed(
     prune_orphans: Annotated[bool, cyclopts.Parameter(name="--prune-orphans")] = False,
     lake: Annotated[bool, cyclopts.Parameter(negative="--no-lake")] = True,
     corpus_root: Path | None = None,
+    agent: str | None = None,
+    all_agents: bool = False,
     fmt: Annotated[OutputFormat, cyclopts.Parameter(name="--format")] = OutputFormat.AUTO,
 ) -> None:
     """Embed unembedded corpus steps and append them to the Lance store.
@@ -2403,7 +2404,9 @@ def embed(
 
     Flags
     -----
-    --limit N       Cap the number of steps embedded this run.
+    --agent         Select the agent whose corpus or pointer index to embed.
+    --all-agents    Process every available corpus, reporting one result per corpus.
+    --limit N       Cap the number of steps embedded per selected corpus.
     --all           Explicitly embed EVERY unembedded step (full backfill).
     --dry-run       Preview only; emit plan JSON, no embedding calls.
     --install-extension  Install the lance DuckDB extension and exit (no Bedrock).
@@ -2425,21 +2428,17 @@ def embed(
     the ``local`` extra; retrying without intervention cannot succeed, so
     unattended lanes suppress retries on 78).
     """
+    from atif_cli.embed_lake import embed_targets
+    from atif_embed.domain.errors import DomainError
+
+    if all_agents and (agent is not None or corpus_root is not None):
+        _search_error(
+            fmt, "invalid_input", "--all-agents is incompatible with --agent and --corpus-root"
+        )
     if install_extension:
         _install_lance_extension(fmt)
         return
-    if prune_orphans:
-        _prune_orphans(corpus_root, dry_run=dry_run is not False, fmt=fmt)
-        return
-
-    import asyncio
-
-    from atif_embed.application.embed import run_backfill
-    from atif_embed.domain.errors import DomainError
-    from atif_embed.infrastructure.corpus_text_rows import DuckDbTextRows
-
-    dry_run = bool(dry_run)
-    if not dry_run and limit is None and not all_steps:
+    if not prune_orphans and not dry_run and limit is None and not all_steps:
         emit_error(
             ClassifiedError(
                 kind="invalid_input",
@@ -2451,65 +2450,54 @@ def embed(
         )
         raise SystemExit(EXIT_CODES["invalid_input"])
 
-    settings = _corpus_settings(None, corpus_root)
+    settings = _corpus_settings(None, corpus_root, agent)
     embed_settings = _embed_settings(fmt)
-    if not dry_run:
-        _install_lance_extension(fmt, quiet=True)
-    text_rows: Any = DuckDbTextRows()
-    if lake:
-        from atif_cli.embed_lake import lake_steps_port
-        from atif_embed.infrastructure.lake_text_rows import LAKE_WATERMARK_FILE, LakeTextRows
-
-        text_rows = LakeTextRows(
-            lake=lake_steps_port(),
-            watermark_path=embed_settings.resolve_lance_uri(settings.corpus_root)
-            / LAKE_WATERMARK_FILE,
-            fallback=text_rows,
-        )
     try:
-        result = asyncio.run(
-            run_backfill(
-                corpus_root=settings.corpus_root,
-                settings=embed_settings,
-                text_rows=text_rows,
-                limit=limit,
-                dry_run=dry_run,
+        targets = embed_targets(
+            settings,
+            explicit=corpus_root is not None or "ATIF_SQL_CORPUS_ROOT" in os.environ,
+            lake=lake,
+            all_agents=all_agents,
+        )
+        if len(targets) > 1 and embed_settings.lance_uri is not None and prune_orphans:
+            _search_error(
+                fmt, "invalid_input", "pruning multiple corpora requires per-corpus Lance stores"
             )
-        )
+        if not dry_run and not prune_orphans and targets:
+            _install_lance_extension(fmt, quiet=True)
+        results = []
+        for target in targets:
+            result = (
+                _prune_orphans(target, embed_settings, dry_run=dry_run is not False, fmt=fmt)
+                if prune_orphans
+                else target.backfill(embed_settings, limit=limit, dry_run=bool(dry_run))
+            )
+            results.append(
+                {"corpus": target.corpus_root.name, **result}
+                if all_agents or len(targets) > 1
+                else result
+            )
     except DomainError as exc:
-        # Terminal vs transient decides the exit code: a terminal state
-        # (provider mismatch, unhealable schema) needs an operator, and the
-        # refresh lane suppresses retries on 78 instead of re-running an
-        # identical failure every tick.
         kind = "terminal_state" if exc.terminal else "runtime_error"
-        emit_error(
-            ClassifiedError(
-                kind=kind,
-                exit_code=EXIT_CODES[kind],
-                message=str(exc),
-            ),
-            fmt,
-        )
-        raise SystemExit(EXIT_CODES[kind]) from exc
-    if isinstance(result, dict):
-        emit_json(result, fmt)
-    else:
-        emit_json({"pipeline": "embed", "rows_processed": result, "dry_run": False}, fmt)
+        _search_error(fmt, kind, str(exc))
+    emit_json({"corpora": results} if all_agents or len(results) > 1 else results[0], fmt)
 
 
-def _prune_orphans(corpus_root: Path | None, *, dry_run: bool, fmt: OutputFormat) -> None:
-    """``embed --prune-orphans``: count, and unless ``dry_run`` delete, the store's orphan rows."""
-    from atif_cli.embed_lake import lake_steps_port
-    from atif_duck.infrastructure.lake import LakeLayout, lake_pending_session_ids
-    from atif_duck.infrastructure.lake_settings import LakeSettings
+def _prune_orphans(
+    target: EmbedTarget, settings: EmbedSettings, *, dry_run: bool, fmt: OutputFormat
+) -> dict[str, Any]:
+    """Count stored rows missing from this corpus's lake and optionally delete them."""
+    from atif_duck.infrastructure.lake import lake_pending_session_ids
     from atif_embed.application.prune import prune_orphans
-    from atif_embed.domain.errors import DomainError
     from atif_embed.infrastructure.lance_store import LanceVectorStore
 
-    settings = _corpus_settings(None, corpus_root)
-    embed_settings = _embed_settings(fmt)
-    lance_uri = embed_settings.resolve_lance_uri(settings.corpus_root)
-    pending = lake_pending_session_ids(LakeLayout(LakeSettings().lake_root), settings.corpus_root)
+    if target.lake is None:
+        _search_error(fmt, "lake_unavailable", "--prune-orphans requires --lake")
+    pending = (
+        ()
+        if target.lake.index_agent is not None
+        else lake_pending_session_ids(target.lake.layout, target.corpus_root)
+    )
     if pending and not dry_run:
         emit_error(
             ClassifiedError(
@@ -2522,21 +2510,14 @@ def _prune_orphans(corpus_root: Path | None, *, dry_run: bool, fmt: OutputFormat
             fmt,
         )
         raise SystemExit(EXIT_CODES["lake_unavailable"])
-    try:
-        report = prune_orphans(
-            settings.corpus_root,
-            lake=lake_steps_port(),
-            store=LanceVectorStore(
-                lance_uri, dim=embed_settings.embedding_dim, install_extension=not dry_run
-            ),
-            dry_run=dry_run,
-        )
-    except DomainError as exc:
-        # The store's own errors (a missing extension on a dry prune, a store
-        # the extension can't open) get the same envelope as embed's.
-        kind = "terminal_state" if exc.terminal else "runtime_error"
-        emit_error(ClassifiedError(kind=kind, exit_code=EXIT_CODES[kind], message=str(exc)), fmt)
-        raise SystemExit(EXIT_CODES[kind]) from exc
+    report = prune_orphans(
+        target.corpus_root,
+        lake=target.lake,
+        store=LanceVectorStore(
+            target.store_uri(settings), dim=settings.embedding_dim, install_extension=not dry_run
+        ),
+        dry_run=dry_run,
+    )
     if report is None:
         emit_error(
             ClassifiedError(
@@ -2550,12 +2531,23 @@ def _prune_orphans(corpus_root: Path | None, *, dry_run: bool, fmt: OutputFormat
         )
         raise SystemExit(EXIT_CODES["lake_unavailable"])
     report["pending_sessions"] = len(pending)
-    emit_json(report, fmt)
+    return report
 
 
 # ---------------------------------------------------------------------------
 # search
 # ---------------------------------------------------------------------------
+
+
+_MAX_SEARCH_K = 10_000
+_DOMINANT_BM25 = 3.0
+_SEARCH_COLUMNS = ["session_id", "trajectory_id", "step_id", "snippet", "sim"]
+
+
+def _search_error(fmt: OutputFormat, kind: str, message: str, hint: str | None = None) -> Never:
+    err = ClassifiedError(kind=kind, exit_code=EXIT_CODES[kind], message=message, hint=hint)
+    emit_error(err, fmt)
+    raise SystemExit(err.exit_code)
 
 
 @app.command
@@ -2567,96 +2559,68 @@ def search(
     session_id: str | None = None,
     corpus_root: Path | None = None,
     agent: str | None = None,
-    all_corpora: bool | None = None,
+    mode: str = "hybrid",
+    all_corpora: Annotated[bool | None, cyclopts.Parameter(negative="--no-all-corpora")] = None,
     lake: Annotated[bool, cyclopts.Parameter(negative="--no-lake")] = True,
     fmt: Annotated[OutputFormat, cyclopts.Parameter(name="--format")] = OutputFormat.AUTO,
 ) -> None:
-    """Semantic top-k nearest-neighbor search over step embeddings.
+    """Find matching steps by keyword (lex), cosine similarity (vec), or both (hybrid).
 
-    Pipeline
-    --------
-    1. Embed ``query_text`` with the selected provider: Cohere Embed v4
-       ``search_query`` mode (float) by default, or EmbeddingGemma 2's
-       ``SearchQuery`` prompt on this machine with ``ATIF_SQL_EMBED_PROVIDER=gemma``.
-    2. DuckDB cosine-kNN against the Lance-backed ``message_embeddings`` view
-       (``register_vss`` guard-before-bind: a store written by a different
-       provider raises instead of returning garbage scores).
-    3. Join back to ``steps`` via ``source_uuids[0]`` for a 200-char snippet.
-
-    Where the steps come from
-    -------------------------
-    Like ``query``: the lake's ``steps`` table when the lake holds this
-    corpus, else (after a one-line warning, or with ``--no-lake``) the
-    per-session artifacts. ``--all-corpora`` searches every corpus the lake
-    holds, each through its own store, and adds a ``corpus`` column; it
-    needs the lake (exit 78 without one).
-
-    Prereq
-    ------
-    The Lance store must exist. If it's empty or missing, the command exits
-    with code 2 and a hint. Run ``atif-sql embed --all --no-dry-run`` to
-    populate.
-
-    Flags
-    -----
-    --k N            Top-k (default 10).
-    --session-id ID  Confine the kNN to one session.
-    --corpus-root    Override the materialized corpus root.
-    --all-corpora    Search every corpus the lake holds.
-    --no-lake        Read the per-session artifacts even when a lake exists.
-
-    Output columns
-    --------------
-    uuid, session_id, snippet, sim (cosine similarity ∈ [-1, 1]), plus
-    corpus under ``--all-corpora``. Sorted by cosine distance ascending —
-    highest sim first.
-
-    Exit codes: 0 success, 2 no_embeddings, 64 --all-corpora with --no-lake,
-    65 embedding_mismatch (the store was written by another provider), 70
-    runtime (the query embedding failed), 77 root_refused (uid 0 without ``ATIF_SQL_ALLOW_ROOT=1``), 78
-    extension_missing (a store exists but the lance DuckDB extension is not
-    installed; run ``atif-sql embed --install-extension``), lake_unavailable
-    (``--all-corpora`` without a usable lake) or terminal_state (the gemma
-    provider is selected and the ``local`` extra is not installed, or the store
-    holds a Lance dataset the extension can't open).
+    Hybrid searches the corpus's lexical index first and uses the selected embedding
+    provider when a store exists and lexical results have no dominant match.
+    Lex uses only the lexical index. Vec needs embeddings. Select a corpus with
+    --agent or --corpus-root, or use --all-corpora to include every lake corpus.
+    --no-lake reads the selected corpus's per-session artifacts.
     """
     _refuse_root("search", fmt)
-
-    import duckdb
-
-    from atif_cli.duck_errors import (
-        REGISTRATION_ERRORS,
-        classify_duckdb_error,
-        classify_registration_error,
-    )
-    from atif_duck.infrastructure.registry import (
-        lance_extension_installed,
-        lance_store_unreadable,
-        register,
-    )
-    from atif_embed.application.embed import embed_query
-    from atif_embed.domain.embedding_guard import ensure_store_matches
-    from atif_embed.domain.errors import DomainError, EmbeddingProviderMismatch
-
+    if mode not in {"hybrid", "lex", "vec"}:
+        _search_error(
+            fmt,
+            "invalid_input",
+            f"unknown search mode {mode!r}",
+            "expected one of: hybrid, lex, vec",
+        )
     settings = _corpus_settings(None, corpus_root, agent)
     if all_corpora is None:
         all_corpora = settings.all_corpora and agent is None and corpus_root is None and lake
     if all_corpora and not lake:
-        err = ClassifiedError(
-            kind="invalid_input",
-            exit_code=EXIT_CODES["invalid_input"],
-            message="--all-corpora reads the lake, and --no-lake turns it off",
-            hint="drop one of the two flags",
+        _search_error(
+            fmt,
+            "invalid_input",
+            "--all-corpora reads the lake, and --no-lake turns it off",
+            "drop one of the two flags",
         )
-        emit_error(err, fmt)
-        raise SystemExit(err.exit_code)
+    if k > _MAX_SEARCH_K:
+        _search_error(fmt, "invalid_input", f"--k must be at most {_MAX_SEARCH_K}")
+    resources = _checked_query_resources(fmt)
+    if k <= 0:
+        emit_rows(
+            [
+                *_SEARCH_COLUMNS,
+                *(["corpus"] if all_corpora else []),
+                *(["score"] if mode != "vec" else []),
+            ],
+            [],
+            fmt,
+        )
+        return
 
-    embed_settings = _embed_settings(fmt)
-    expected_model, expected_dim = embed_settings.expected_embedding_identity()
-    warnings = None
-    con = duckdb.connect(":memory:")
-    try:
+    import duckdb
+
+    from atif_cli.duck_errors import REGISTRATION_ERRORS, classify_registration_error
+    from atif_duck.infrastructure.fts import fts_needs_sync
+    from atif_duck.infrastructure.registry import (
+        analytics_roots,
+        lance_extension_installed,
+        register,
+    )
+
+    embed_settings = None if mode == "lex" else _embed_settings(fmt)
+    with _private_spill_dir() as spill_dir:
+        con = duckdb.connect()
+        warnings = None
         try:
+            _configure_query_resources(con, resources, spill_dir)
             root, lake_reader, warnings = _query_source(
                 con,
                 settings,
@@ -2666,114 +2630,314 @@ def search(
                 fmt=fmt,
                 command="search",
             )
-            lance_uri = embed_settings.resolve_lance_uri(root)
-            stores = _embedding_stores(lake_reader, embed_settings)
-            register(
-                con,
-                root,
-                lance_uri=lance_uri,
-                expected_model=expected_model,
-                expected_dim=expected_dim,
-                lake=lake_reader,
-                lance_uris=stores,
+            installed = lance_extension_installed(con)
+            pointer = con if lake_reader and lake_reader.index_source_roots else None
+            lex_ready = (
+                mode != "vec"
+                and installed
+                and any(
+                    not fts_needs_sync(path, pointer) for path in analytics_roots(root, lake_reader)
+                )
+            )
+            if embed_settings is None:
+                if not installed:
+                    _search_error(
+                        fmt,
+                        "extension_missing",
+                        "the lexical index needs the lance DuckDB extension",
+                        "run: atif-sql embed --install-extension",
+                    )
+                if not lex_ready:
+                    _search_error(
+                        fmt,
+                        "terminal_state",
+                        "no selected corpus has a ready lexical index",
+                        "run `atif-sql index` or `atif-sql materialize`",
+                    )
+                register(con, root, lake=lake_reader, skip_vss=True)
+                has_vectors = False
+            else:
+                has_vectors = _register_search_vectors(
+                    con,
+                    root,
+                    lake_reader,
+                    embed_settings,
+                    installed=installed,
+                    fmt=fmt,
+                )
+                if not has_vectors and not lex_ready:
+                    _search_error(
+                        fmt,
+                        "no_embeddings",
+                        "No embeddings yet.",
+                        "Run: atif-sql embed --all --no-dry-run (or --limit N)",
+                    )
+
+            def scopes(*, vectors: bool) -> Generator[tuple[str, Any]]:
+                if (
+                    lake_reader is None
+                    or lake_reader.corpus is not None
+                    or len(lake_reader.corpora) <= 1
+                ):
+                    name = lake_reader.corpora[0] if lake_reader and lake_reader.corpora else ""
+                    yield ((lake_reader.corpus or name) if lake_reader else ""), con
+                    return
+                # Neither SQL search surface exposes corpus on a hit. Bind one corpus at
+                # a time so copied sessions and UUIDs join only to their own steps.
+                from atif_duck.infrastructure.lake import (
+                    LakeLayout,
+                    LakeUnavailable,
+                    attach_lake_for_query,
+                )
+
+                for path in lake_reader.corpus_roots:
+                    with duckdb.connect() as scoped:
+                        _configure_query_resources(scoped, resources, spill_dir)
+                        reader = attach_lake_for_query(
+                            scoped,
+                            LakeLayout(lake_reader.root),
+                            corpus_root=path,
+                            all_corpora=False,
+                            index=bool(lake_reader.index_source_roots),
+                        )
+                        if isinstance(reader, LakeUnavailable):
+                            _search_error(
+                                fmt,
+                                "lake_unavailable",
+                                reader.reason,
+                                "run `atif-sql index` or `atif-sql lake rebuild`",
+                            )
+                        if reader.index_source_roots:
+                            from atif_converter.application.source_refs import decode_source_span
+                            from atif_duck.infrastructure.dereference import register_dereference
+
+                            register_dereference(
+                                scoped, reader.index_source_roots, decode_source_span
+                            )
+                        if vectors and embed_settings is not None:
+                            if not _register_search_vectors(
+                                scoped,
+                                path,
+                                reader,
+                                embed_settings,
+                                installed=installed,
+                                fmt=fmt,
+                            ):
+                                continue
+                        else:
+                            register(scoped, path, lake=reader, skip_vss=True)
+                        yield path.name, scoped
+
+            _rank_search(
+                query_text,
+                k,
+                session_id,
+                scopes=lambda vectors: scopes(vectors=vectors),
+                all_corpora=all_corpora,
+                mode=mode,
+                lex_ready=lex_ready,
+                settings=embed_settings if has_vectors else None,
+                fmt=fmt,
             )
         except REGISTRATION_ERRORS as exc:
             err = classify_registration_error(exc)
             emit_error(err, fmt)
             raise SystemExit(err.exit_code) from exc
+        finally:
+            con.close()
+            if warnings is not None:
+                warnings.report()
 
-        if any(uri.is_dir() for uri in stores or [lance_uri]) and not lance_extension_installed(
-            con
-        ):
-            emit_error(
-                ClassifiedError(
-                    kind="extension_missing",
-                    exit_code=EXIT_CODES["extension_missing"],
-                    message="the lance DuckDB extension is not installed, so the embeddings "
-                    f"store at {lance_uri} cannot be read",
-                    hint="run: atif-sql embed --install-extension (a one-time download)",
-                ),
+
+def _register_search_vectors(
+    con: Any,
+    root: Path,
+    lake_reader: LakeReader | None,
+    settings: EmbedSettings,
+    *,
+    installed: bool,
+    fmt: OutputFormat,
+) -> bool:
+    from atif_duck.infrastructure.registry import lance_store_unreadable, register
+
+    stores = _embedding_stores(root, lake_reader, settings)
+    expected_model, expected_dim = settings.expected_embedding_identity()
+    register(
+        con,
+        root,
+        expected_model=expected_model,
+        expected_dim=expected_dim,
+        lake=lake_reader,
+        lance_uris=stores,
+    )
+    if not installed and (existing := next((uri for uri in stores if uri.is_dir()), None)):
+        _search_error(
+            fmt,
+            "extension_missing",
+            f"the lance DuckDB extension is not installed, so the embeddings store at {existing} cannot be read",
+            "run: atif-sql embed --install-extension (a one-time download)",
+        )
+    for uri in stores:
+        if lance_store_unreadable(con, uri):
+            _search_error(
                 fmt,
+                "terminal_state",
+                f"the embeddings store at {uri} holds a Lance dataset the extension can't open",
+                "restore the store from a backup, or move it aside and re-embed with `atif-sql embed --all --no-dry-run`",
             )
-            raise SystemExit(EXIT_CODES["extension_missing"])
+    return bool(con.execute("SELECT count(*) FROM message_embeddings").fetchone()[0])
 
-        row = con.execute("SELECT model, dim FROM message_embeddings LIMIT 1").fetchone()
-        if row is None:
-            # No rows can also mean a store the extension can't open, which
-            # binds as an empty one; embedding into it can't fix that.
-            unreadable = [uri for uri in stores or [lance_uri] if lance_store_unreadable(con, uri)]
-            if unreadable:
-                emit_error(
-                    ClassifiedError(
-                        kind="terminal_state",
-                        exit_code=EXIT_CODES["terminal_state"],
-                        message=f"the embeddings store at {unreadable[0]} holds a Lance dataset "
-                        "the lance extension can't open; its newest manifest may be damaged "
-                        "or partly written",
-                        hint="restore the store from a backup, or move it aside and re-embed "
-                        "with `atif-sql embed --all --no-dry-run`",
-                    ),
-                    fmt,
-                )
-                raise SystemExit(EXIT_CODES["terminal_state"])
-            emit_error(
-                ClassifiedError(
-                    kind="no_embeddings",
-                    exit_code=EXIT_CODES["no_embeddings"],
-                    message="No embeddings yet.",
-                    hint="Run: atif-sql embed --all --no-dry-run (or --limit N)",
-                ),
-                fmt,
-            )
-            raise SystemExit(EXIT_CODES["no_embeddings"])
 
+class _SearchHit(NamedTuple):
+    session_id: str
+    trajectory_id: str
+    step_id: int
+    snippet: str
+    value: float
+    corpus: str
+
+    @property
+    def key(self) -> tuple[str, str, str, int]:
+        return self.corpus, self.session_id, self.trajectory_id, self.step_id
+
+
+_LEX_SQL = """
+    SELECT s.session_id, s.trajectory_id, s.step_id, substr(s.message, 1, 200) AS snippet, hit.score
+    FROM bm25_search(?, ?) hit
+    JOIN steps s USING (session_id, trajectory_id, step_id)
+    {session_filter}
+    ORDER BY hit.score DESC, s.session_id, s.step_id, s.trajectory_id
+    LIMIT ?
+"""
+_CORPUS_JOIN = "\n    JOIN sessions c ON c.session_id = s.session_id"
+_SESSION_FILTER = "WHERE s.session_id = ?"
+
+
+def _rank_search(
+    query_text: str,
+    k: int,
+    session_id: str | None,
+    *,
+    scopes: Callable[[bool], Iterable[tuple[str, Any]]],
+    all_corpora: bool,
+    mode: str,
+    lex_ready: bool,
+    settings: EmbedSettings | None,
+    fmt: OutputFormat,
+) -> None:
+    from heapq import nsmallest
+
+    import duckdb
+    from loguru import logger
+
+    from atif_cli.duck_errors import classify_duckdb_error
+    from atif_embed.application.embed import embed_query
+    from atif_embed.domain.errors import DomainError, EmbeddingProviderMismatch
+
+    candidates = min(_MAX_SEARCH_K, max(3 * k, 50))
+    session_filter = _SESSION_FILTER if session_id is not None else ""
+    scope = [session_id] if session_id is not None else []
+
+    def hits(
+        fetch: Callable[[Any], Iterable[tuple[Any, ...]]], *, vectors: bool, limit: int = candidates
+    ) -> list[_SearchHit]:
         try:
-            qv = embed_query(query_text, settings=embed_settings)
-            ensure_store_matches(
-                stored_model=row[0],
-                stored_dim=row[1],
-                expected_model=expected_model,
-                expected_dim=len(qv),
-            )
-        except EmbeddingProviderMismatch as exc:
-            emit_error(
-                ClassifiedError(kind="embedding_mismatch", exit_code=65, message=str(exc)), fmt
-            )
-            raise SystemExit(EXIT_CODES["embedding_mismatch"]) from exc
-        except DomainError as exc:
-            kind = "terminal_state" if exc.terminal else "runtime_error"
-            emit_error(
-                ClassifiedError(kind=kind, exit_code=EXIT_CODES[kind], message=str(exc)), fmt
-            )
-            raise SystemExit(EXIT_CODES[kind]) from exc
-        try:
-            columns, rows = search_rows(
-                con, qv, k=k, session_id=session_id, with_corpus=all_corpora
-            )
+            rows = [
+                _SearchHit._make((*row, corpus))
+                for corpus, connection in scopes(vectors)
+                for row in fetch(connection)
+            ]
         except duckdb.Error as exc:
             err = classify_duckdb_error(exc)
             emit_error(err, fmt)
             raise SystemExit(err.exit_code) from exc
-        emit_rows(columns, rows, fmt)
-    finally:
-        con.close()
-        if warnings is not None:
-            warnings.report()
+        return nsmallest(
+            limit,
+            rows,
+            key=lambda h: (-h.value, h.session_id, h.step_id, h.trajectory_id, h.corpus),
+        )
+
+    lexical = (
+        hits(
+            lambda con: con.execute(
+                _LEX_SQL.format(session_filter=session_filter),
+                [query_text, _MAX_SEARCH_K if scope else candidates, *scope, candidates],
+            ).fetchall(),
+            vectors=False,
+        )
+        if lex_ready
+        else []
+    )
+    dominant = (
+        lexical
+        and lexical[0].value >= _DOMINANT_BM25
+        and (len(lexical) == 1 or lexical[0].value >= 2 * lexical[1].value)
+    )
+    vectors: list[_SearchHit] = []
+    if settings is not None and not dominant:
+        try:
+            vector = embed_query(query_text, settings=settings)
+        except DomainError as exc:
+            if isinstance(exc, EmbeddingProviderMismatch):
+                _search_error(fmt, "embedding_mismatch", str(exc))
+            if exc.terminal or not lex_ready:
+                _search_error(fmt, "terminal_state" if exc.terminal else "runtime_error", str(exc))
+            logger.warning("Query embedding failed, using lexical results: {}", exc)
+        else:
+            vector_limit = k if not lexical else candidates
+            vectors = hits(
+                lambda con: search_rows(con, vector, k=vector_limit, session_id=session_id)[1],
+                vectors=True,
+                limit=vector_limit,
+            )
+
+    keywords = {h.key: h for h in lexical}
+    semantic = {h.key: h for h in vectors}
+    if vectors:
+        score = {h.key: 1 / (60 + rank) for rank, h in enumerate(lexical, 1)}
+        for rank, h in enumerate(vectors, 1):
+            score[h.key] = score.get(h.key, 0.0) + 1 / (60 + rank)
+        ranked = sorted(
+            (keywords | semantic).values(),
+            key=lambda h: (
+                -score[h.key],
+                -semantic[h.key].value if h.key in semantic else float("inf"),
+                -keywords[h.key].value if h.key in keywords else float("inf"),
+                h.session_id,
+                h.step_id,
+                h.trajectory_id,
+                h.corpus,
+            ),
+        )
+    else:
+        ranked = lexical
+        score = {h.key: h.value for h in lexical}
+    columns = [
+        *_SEARCH_COLUMNS,
+        *(["corpus"] if all_corpora else []),
+        *(["score"] if mode != "vec" else []),
+    ]
+    rows = [
+        (
+            h.session_id,
+            h.trajectory_id,
+            h.step_id,
+            h.snippet,
+            semantic[h.key].value if h.key in semantic else None,
+            *([h.corpus] if all_corpora else []),
+            *([score[h.key]] if mode != "vec" else []),
+        )
+        for h in ranked[:k]
+    ]
+    emit_rows(columns, rows, fmt)
 
 
-#: ``search``'s kNN, one text per shape. Rank by cosine similarity
-#: descending: ORDER BY array_cosine_distance (== 1 - sim) ASC with a LIMIT,
-#: which DuckDB runs as an exact top-k over a full scan of the Lance table
-#: (EXPLAIN shows a ``Lance Table Scan`` with ``Lance Limit: none`` under the
-#: join and a ``Top N`` above it; no vector index is read).
-#: Cosine is the only correct metric here, not a speed choice: the raw
-#: int8-cast-to-float document vectors have magnitudes in the thousands while
-#: the query vector is unit-normalized, so array_distance (L2) would give wrong
-#: ranks. ``{dim}`` is the only placeholder, filled with ``int(len(vector))``.
+#: Join to the selected steps before ranking so orphan embeddings do not consume hits.
 _SEARCH_SQL = """
     WITH qv AS (SELECT CAST(? AS FLOAT[{dim}]) AS v)
-    SELECT me.uuid                                                     AS uuid,
-           s.session_id                                                AS session_id,
+    SELECT s.session_id                                                AS session_id,
+           s.trajectory_id                                             AS trajectory_id,
+           s.step_id                                                   AS step_id,
            substr(s.message, 1, 200)                                   AS snippet,
            array_cosine_similarity(me.embedding, (SELECT v FROM qv))   AS sim{corpus}
     FROM message_embeddings me
@@ -2798,6 +2962,17 @@ def search_rows(
     Separate from the command so the same statement runs over a query vector
     the caller already has (the tests' fixed vectors; no Bedrock call).
     """
+    from atif_duck.domain.embedding_guard import ensure_store_matches
+
+    identity = con.execute("SELECT model, dim FROM message_embeddings LIMIT 1").fetchone()
+    if identity is not None:
+        model, width = identity
+        ensure_store_matches(
+            stored_model=model,
+            stored_dim=width,
+            expected_model=model,
+            expected_dim=len(query_vector),
+        )
     params: list[object] = [query_vector]
     if session_id is not None:
         params.append(session_id)
@@ -2807,8 +2982,8 @@ def search_rows(
         corpus=",\n           c.corpus                                                    AS corpus"
         if with_corpus
         else "",
-        corpus_join="\n    JOIN sessions c ON c.session_id = s.session_id" if with_corpus else "",
-        session_filter="WHERE s.session_id = ?" if session_id is not None else "",
+        corpus_join=_CORPUS_JOIN if with_corpus else "",
+        session_filter=_SESSION_FILTER if session_id is not None else "",
     )
     cursor = con.execute(sql, params)
     columns = [d[0] for d in cursor.description or ()]
@@ -3124,6 +3299,9 @@ def index(
         )
         emit_error(err, fmt)
         raise SystemExit(err.exit_code) from exc
+    from atif_cli.embed_lake import auto_embed_index
+
+    auto_embed_index(root, configs)
     if resolve_format(fmt) is OutputFormat.TABLE:
         print("  ".join(f"{key}: {value}" for key, value in counts.items()))
     else:

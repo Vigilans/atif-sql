@@ -496,10 +496,10 @@ For an LLM agent driving `atif-sql`, the discovery loop is this:
    exemplar is a subquery over `sessions`, so it works on any corpus) or
    adapt it. `requires: analytics` needs `atif-sql analyze` to have run;
    `requires: vss` needs `atif-sql embed --all --no-dry-run` (a bare `embed`
-   exits 64: a real run needs an explicit scope). For semantic search over TEXT,
-   prefer `atif-sql search 'query'`, which embeds the text first, then runs
-   its own cosine kNN over `message_embeddings` (the ranking `semantic_search`
-   uses) and joins each hit to its step for a snippet.
+   exits 64: a real run needs an explicit scope). For text search, prefer
+   `atif-sql search 'query'`, which searches each selected corpus's lexical BM25 index and
+   (when embeddings exist and BM25 is not dominant) fuses cosine kNN over
+   `message_embeddings` with snippets from `steps`.
 
    What the query sandbox will and won't do: `SELECT`, `EXPLAIN`, `SET
    TimeZone`, and in-memory DDL/DML run; `COPY`, `EXPORT`, `ATTACH`,

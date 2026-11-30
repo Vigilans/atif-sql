@@ -399,6 +399,5 @@ class TestCodexEndToEnd:
         """Each agent-scoped command accepts the documented ``--agent`` flag."""
         import inspect
 
-        for command in (convert, materialize, index, status, query, search):
+        for command in (convert, materialize, index, status, query, search, embed):
             assert "agent" in inspect.signature(command).parameters, command.__name__
-        assert "agent" not in inspect.signature(embed).parameters

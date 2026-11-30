@@ -220,7 +220,8 @@ class TestProbeScan:
     def test_the_statement_is_searchs_knn_without_the_join(self) -> None:
         """The probe does ``search``'s per-row vector work: no less, no more.
 
-        Every probe line but ``FROM`` is a line of ``search``'s statement, and
+        The probe selects UUIDs directly from the store. Each remaining line
+        is a line of ``search``'s statement, and
         every line of ``search``'s that touches the query vector ``qv`` (the
         CTE, the similarity column, the ranking) is in the probe, with the
         ``LIMIT``.
@@ -230,7 +231,15 @@ class TestProbeScan:
         probe_lines = [line.strip() for line in probe_sql(dim=DIM, table="t").splitlines()]
         probe_lines = [line for line in probe_lines if line]
         assert "FROM t me" in probe_lines
-        extra = [line for line in probe_lines if line != "FROM t me" and line not in search_lines]
+        probe_projection = (
+            "SELECT me.uuid                                                     AS uuid,"
+        )
+        assert probe_projection in probe_lines
+        extra = [
+            line
+            for line in probe_lines
+            if line not in (probe_projection, "FROM t me") and line not in search_lines
+        ]
         assert extra == []
         vector_work = [line for line in search_lines if "qv" in line or line.startswith("LIMIT")]
         assert len(vector_work) == 4
