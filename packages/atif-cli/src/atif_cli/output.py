@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
     from atif_cli.errors import ClassifiedError
 
-#: Cell truncation width, TABLE format ONLY. JSON and CSV emit the full value:
+#: Cell truncation width, TABLE format ONLY. JSON, CSV and TSV emit the full value:
 #: truncation is a terminal-legibility device, and silently shortening a value
 #: on a machine-readable path would corrupt the data an agent reads back.
 _TABLE_CELL_MAX = 120
@@ -63,7 +63,7 @@ class OutputFormat(StrEnum):
 
     ``AUTO`` resolves to ``TABLE`` when stdout is a TTY and ``JSON``
     otherwise. A string Enum is what lets cyclopts parse ``--format json``
-    with no custom converter. The contract names ``auto|json|csv``; ``table``
+    with no custom converter. The contract names ``auto|json|csv|tsv``; ``table``
     is what ``auto`` resolves to on a TTY, and it is accepted explicitly so a
     caller can force the human grid onto a pipe.
     """
@@ -72,6 +72,7 @@ class OutputFormat(StrEnum):
     TABLE = "table"
     JSON = "json"
     CSV = "csv"
+    TSV = "tsv"
 
 
 def resolve_format(fmt: OutputFormat | str) -> OutputFormat:
@@ -194,8 +195,8 @@ def emit_row_batches(
     if resolved is OutputFormat.JSON:
         _write_json_stream(columns, batches)
         return
-    if resolved is OutputFormat.CSV:
-        writer = csv.writer(sys.stdout)
+    if resolved in (OutputFormat.CSV, OutputFormat.TSV):
+        writer = csv.writer(sys.stdout, delimiter="\t" if resolved is OutputFormat.TSV else ",")
         writer.writerow(columns)
         for batch in batches:
             writer.writerows(batch)
@@ -216,7 +217,9 @@ def _write_json_stream(
             if not first:
                 sys.stdout.write(", ")
             first = False
-            sys.stdout.write(json.dumps(dict(zip(keys, row, strict=True)), default=str))
+            sys.stdout.write(
+                json.dumps(dict(zip(keys, row, strict=True)), default=str, ensure_ascii=False)
+            )
     sys.stdout.write("]\n")
 
 
@@ -264,7 +267,7 @@ def emit_json(payload: Any, fmt: OutputFormat | str = OutputFormat.AUTO) -> None
     themselves before calling this.
     """
     del fmt
-    sys.stdout.write(json.dumps(payload, indent=2, default=str))
+    sys.stdout.write(json.dumps(payload, indent=2, default=str, ensure_ascii=False))
     sys.stdout.write("\n")
 
 
@@ -281,7 +284,7 @@ def emit_error(err: ClassifiedError, fmt: OutputFormat | str = OutputFormat.AUTO
         if err.hint:
             sys.stderr.write(f"hint: {err.hint}\n")
     else:
-        sys.stderr.write(json.dumps(err.to_payload(), default=str))
+        sys.stderr.write(json.dumps(err.to_payload(), default=str, ensure_ascii=False))
         sys.stderr.write("\n")
 
 

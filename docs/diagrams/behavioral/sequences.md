@@ -96,7 +96,7 @@ Sources, in dispatch order:
   store (installing it is `install_lance_extension` at `:1657`, behind `atif-sql embed`); the
   stamped `(model, dim)` identity is read at `:1798` and checked by
   `packages/atif-duck/src/atif_duck/domain/embedding_guard.py:51`.
-- stdout emitter: `packages/atif-cli/src/atif_cli/output.py:158`; a registration failure routes
+- stdout emitter: `packages/atif-cli/src/atif_cli/output.py:159`; a registration failure routes
   through `packages/atif-cli/src/atif_cli/duck_errors.py:67` instead.
 
 ## analyze

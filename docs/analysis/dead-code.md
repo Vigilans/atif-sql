@@ -148,7 +148,7 @@ intra-module use site is named after the table.
 | `DuckLakeSteps` | `packages/atif-cli/src/atif_cli/embed_lake.py:70` | 2026-09-28 |
 | `TURNS_BATCH_SIZE` | `packages/atif-cli/src/atif_cli/lake_sessions.py:71` | 2026-09-28 |
 | `STEPS_BATCH_SIZE` | `packages/atif-cli/src/atif_cli/lake_sessions.py:75` | 2026-09-28 |
-| `emit_row_batches` | `packages/atif-cli/src/atif_cli/output.py:181` | 2026-08-28 |
+| `emit_row_batches` | `packages/atif-cli/src/atif_cli/output.py:182` | 2026-08-28 |
 | `CODEX_TOOL_IMAGE_MEDIA_TYPES` | `packages/atif-converter/src/atif_converter/domain/blobs.py:138` | 2026-10-08 |
 | `codex_tool_image_media_type` | `packages/atif-converter/src/atif_converter/domain/blobs.py:460` | 2026-10-08 |
 | `codex_edge_from_record` | `packages/atif-converter/src/atif_converter/domain/codex_edges.py:119` | 2026-09-11 |
@@ -247,7 +247,7 @@ numbers follow it as plain numbers.
 - `TURNS_BATCH_SIZE` and `STEPS_BATCH_SIZE` are default arguments at
   `packages/atif-cli/src/atif_cli/lake_sessions.py:97` and `:98`.
 - `emit_row_batches` is the shared writer both public emitters call, at
-  `packages/atif-cli/src/atif_cli/output.py:155` and again on line 178 of that
+  `packages/atif-cli/src/atif_cli/output.py:156` and again on line 178 of that
   file.
 - `CODEX_TOOL_IMAGE_MEDIA_TYPES` is the membership test at
   `packages/atif-converter/src/atif_converter/domain/blobs.py:465`, inside

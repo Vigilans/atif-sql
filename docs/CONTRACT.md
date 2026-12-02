@@ -411,7 +411,7 @@ atif-sql materialize [--force] [--quiesce-seconds N] [--agent ...] [--workers N]
                                        # report adds rejected / rejected_session_ids,
                                        # lake_synced / lake_pending / lake_error
 atif-sql status [--agent ...]          # corpus freshness, counts, watermark age
-atif-sql query 'SQL' [--format auto|table|json|csv]
+atif-sql query 'SQL' [--format auto|table|json|csv|tsv]
                                        # sized to the host before registration
                                        # (ATIF_SQL_QUERY_MEMORY_LIMIT / _THREADS
                                        # override); private mkdtemp spill dir;

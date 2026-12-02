@@ -339,7 +339,7 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:1484`
    `EXPORT`, `ATTACH`, `DETACH`, `INSTALL`, `LOAD`, `PREPARE`, `EXECUTE`,
    `PRAGMA` and a `PIVOT` without an `IN` list before anything runs (exit 70, `sandbox_refused`); then execute the
    caller's statement and stream the cursor: a plain table on a TTY, a JSON
-   array of row objects on a pipe (`packages/atif-cli/src/atif_cli/output.py:158`).
+   array of row objects on a pipe (`packages/atif-cli/src/atif_cli/output.py:159`).
    The spill directory is removed on exit.
 8. Classify any DuckDB failure into parse, catalog, or runtime (or an
    embedding-provider mismatch) and exit 64, 65, or 70 with a JSON error
@@ -350,7 +350,7 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:1484`
 - `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2224`
 - `packages/atif-duck/src/atif_duck/domain/catalog.py:59`
 - `packages/atif-duck/src/atif_duck/domain/embedding_guard.py:51`
-- `packages/atif-cli/src/atif_cli/output.py:206`
+- `packages/atif-cli/src/atif_cli/output.py:207`
 - `packages/atif-cli/src/atif_cli/errors.py:30`
 
 ## search: semantic top-k over step embeddings
@@ -393,7 +393,7 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:2567`
 8. Emit uuid, session id, snippet, and similarity (plus `corpus` under
    `--all-corpora`); a DuckDB error classifies to
    its own exit code (`:2758-2762`,
-   `packages/atif-cli/src/atif_cli/output.py:132`).
+   `packages/atif-cli/src/atif_cli/output.py:133`).
 
 ### Related
 

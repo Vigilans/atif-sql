@@ -3049,6 +3049,15 @@ def main() -> None:
     from pydantic import ValidationError
     from pydantic_settings import SettingsError
 
+    if sys.platform == "win32":
+        # Windows opens redirected text streams in the local ANSI code page.
+        # JSON, CSV and TSV consumers read the same UTF-8 wire format on every host.
+        import io
+
+        for stream in (sys.stdout, sys.stderr):
+            if isinstance(stream, io.TextIOWrapper) and not stream.isatty():
+                stream.reconfigure(encoding="utf-8", newline="\n")
+
     level = _stderr_log_level()
     logger.remove()
     try:

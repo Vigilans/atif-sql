@@ -138,7 +138,7 @@ seven parameters and the widest command, `analyze`, takes 13, while `max-args = 
 (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1791`). Its uncovered units
 concentrate in the commands that reach outward: `analyze`
 (`packages/atif-cli/src/atif_cli/app.py:2161-2281`), `convert` (`:971-1053`), and `status`
-(`:1560-1729`), with a few in `search` (`:2517-2697`) and `main` (`:3032-3070`). `analyze` always
+(`:1560-1729`), with a few in `search` (`:2517-2697`) and `main` (`:3032-3079`). `analyze` always
 calls Bedrock, and `embed` and `search` do with the default Cohere provider, so the least-covered
 command body in the tree is also the one that spends money; the uncovered region inside `analyze`
 is the settings-override chain that applies the budget ceilings a crontab line depends on

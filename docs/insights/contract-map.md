@@ -337,8 +337,7 @@ either a `layers` contract or a place in the `independence` list in the same com
 class LlmStructuredProvider(Protocol):
     """Port: one structured-output call. One adapter per backend.
 
-    The seam is deliberately narrow — everything provider-specific is
-    fixed at adapter construction.
+    Each adapter sets its provider-specific options at construction.
     """
 
     async def classify_structured(
@@ -612,8 +611,7 @@ class ConverterPort(Protocol):
     """Anything that can turn one session JSONL into corpus artifacts.
 
     Implementations may raise any exception: the materialize use case
-    records the failure against the session and continues — one broken
-    transcript must never abort a corpus sync. :class:`EmptySourceError` is
+    records the failure against the session and continues. :class:`EmptySourceError` is
     the one exception with its own meaning: the session is empty, not broken.
     """
 
