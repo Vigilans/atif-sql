@@ -2,18 +2,13 @@
 
 """Runtime configuration for atif-embed.
 
-Pydantic v2 ``BaseSettings`` populated from env vars prefixed with
-``ATIF_SQL_`` (workspace convention). Two providers share one vector-store
-contract, selected by ``ATIF_SQL_EMBED_PROVIDER``:
+``ATIF_SQL_EMBED_PROVIDER`` selects Cohere Embed v4 on Bedrock (the default),
+EmbeddingGemma 2 on this machine, or an OpenAI-compatible HTTP endpoint.
+Each provider has its own default store under the corpus root. A provider
+name selects a dedicated store for one deployment.
 
-* ``cohere`` (the default): Cohere Embed v4 on Bedrock via the global CRIS
-  profile, 1024-dim Matryoshka, int8 documents, batch 96, concurrency 8.
-* ``gemma``: EmbeddingGemma 2 on this machine, text-only, 768-dim (MRL
-  widths 512/256/128 too), through the optional ``local`` extra.
-
-Each provider keeps its own default store under the corpus root, so switching
-providers never meets the fail-loud ``(model, dim)`` guard on the other's
-vectors, and both stores can live side by side.
+Settings resolve the store and its expected identity offline, including
+for read-only commands that never construct an embedder.
 """
 
 from __future__ import annotations
@@ -21,8 +16,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Literal, Self, override
+from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -30,6 +26,8 @@ from pydantic_settings import (
     SettingsError,
     TomlConfigSettingsSource,
 )
+
+MAX_OPENAI_DIMENSION = 8192
 
 #: Matryoshka widths each provider can emit. Cohere Embed v4 takes these four
 #: as ``output_dimension``; EmbeddingGemma 2 is trained for 768 natively and
@@ -47,6 +45,7 @@ DEFAULT_DIMENSION: dict[str, int] = {"cohere": 1024, "gemma": 768}
 STORE_DIRNAME: dict[str, str] = {
     "cohere": "embeddings_lance",
     "gemma": "embeddings_lance_gemma",
+    "openai": "embeddings_lance_openai",
 }
 
 
@@ -59,7 +58,6 @@ class EmbedSettings(BaseSettings, hide_input_in_errors=True):
         extra="ignore",
     )
 
-    #: Which embedder writes and queries the store: Cohere on Bedrock, or
     @classmethod
     @override
     def settings_customise_sources(
@@ -91,15 +89,17 @@ class EmbedSettings(BaseSettings, hide_input_in_errors=True):
             raise SettingsError(msg) from exc
         return *sources, toml, file_secret_settings
 
-    #: EmbeddingGemma 2 on this machine.
-    embed_provider: Literal["cohere", "gemma"] = "cohere"
+    #: Select the backend for both corpus and query vectors so they share
+    #: the same embedding space.
+    embed_provider: Literal["cohere", "gemma", "openai"] = "cohere"
+    embed_provider_name: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
     #: Cohere Embed v4 global CRIS profile on bedrock-runtime.
     embed_model_id: str = "global.cohere.embed-v4:0"
     #: Matryoshka output width; ``None`` takes the provider's default (1024
     #: for Cohere, 768 for Gemma). An ``int`` checked against the provider's
     #: widths rather than a ``Literal``, because pydantic refuses the string
     #: an environment variable carries for an integer ``Literal``.
-    output_dimension: int | None = None
+    output_dimension: int | None = Field(default=None, ge=1, le=MAX_OPENAI_DIMENSION)
     #: Cohere document storage type. int8 documents + float queries is the
     #: adapter's asymmetry: docs are float-widened on the way out for the
     #: FLOAT[dim] Lance column, queries always embed as float for the distance
@@ -131,37 +131,62 @@ class EmbedSettings(BaseSettings, hide_input_in_errors=True):
     #: like any other unknown key (``extra="ignore"``).
     lance_uri: Path | None = None
 
+    openai_base_url: str = Field(default="https://api.openai.com/v1", repr=False)
+    openai_model_id: str = "text-embedding-3-small"
+    openai_api_key_env: str = Field(
+        default="OPENAI_API_KEY", pattern=r"^(?:[A-Za-z_][A-Za-z0-9_]*)?$"
+    )
+    openai_batch_size: int = Field(default=64, ge=1)
+    openai_timeout_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+
+    @field_validator("openai_base_url")
+    @classmethod
+    def _base_url(cls, value: str) -> str:
+        _validate_openai_base(value)
+        return value.rstrip("/")
+
+    @field_validator("openai_model_id")
+    @classmethod
+    def _model_id(cls, value: str) -> str:
+        if not value.strip():
+            msg = "ATIF_SQL_OPENAI_MODEL_ID must be non-empty"
+            raise ValueError(msg)
+        return value.strip()
+
     @model_validator(mode="after")
     def _width_fits_provider(self) -> Self:
         """Refuse a width the selected provider cannot emit."""
-        allowed = PROVIDER_DIMENSIONS[self.embed_provider]
-        if self.output_dimension is not None and self.output_dimension not in allowed:
+        allowed = PROVIDER_DIMENSIONS.get(self.embed_provider, ())
+        if allowed and self.output_dimension is not None and self.output_dimension not in allowed:
             msg = (
                 f"ATIF_SQL_OUTPUT_DIMENSION={self.output_dimension} is not a width the "
                 f"{self.embed_provider} provider emits; use one of {list(allowed)} "
                 f"or leave it unset for {DEFAULT_DIMENSION[self.embed_provider]}"
             )
             raise ValueError(msg)
+        if self.embed_provider == "openai" and self.embed_concurrency < 1:
+            msg = "ATIF_SQL_EMBED_CONCURRENCY must be positive for openai"
+            raise ValueError(msg)
         return self
 
     @property
-    def embedding_dim(self) -> int:
+    def embedding_dim(self) -> int | None:
         """The vector width the selected provider writes and queries."""
         if self.output_dimension is None:
-            return DEFAULT_DIMENSION[self.embed_provider]
+            return DEFAULT_DIMENSION.get(self.embed_provider)
         return int(self.output_dimension)
 
     @property
     def active_model_id(self) -> str:
         """The model identity the selected provider stamps on every row."""
-        if self.embed_provider == "gemma":
-            return self.gemma_model_id
-        return self.embed_model_id
+        if self.embed_provider == "openai":
+            return f"openai:{self.openai_model_id}"
+        return self.gemma_model_id if self.embed_provider == "gemma" else self.embed_model_id
 
     @property
     def active_batch_size(self) -> int:
-        """Texts per provider call: one Bedrock request, or one local forward pass."""
-        return self.gemma_batch_size if self.embed_provider == "gemma" else self.batch_size
+        """Texts per call. OpenAI and Gemma each have a provider-prefixed batch size."""
+        return int(getattr(self, f"{self.embed_provider}_batch_size", self.batch_size))
 
     @property
     def active_concurrency(self) -> int:
@@ -170,11 +195,11 @@ class EmbedSettings(BaseSettings, hide_input_in_errors=True):
 
     def resolve_lance_uri(self, corpus_root: Path) -> Path:
         """Effective Lance dataset directory for ``corpus_root``."""
-        if self.lance_uri is not None:
-            return self.lance_uri
-        return corpus_root / STORE_DIRNAME[self.embed_provider]
+        if self.embed_provider_name is not None:
+            return self.lance_uri or corpus_root / f"embeddings_lance_{self.embed_provider_name}"
+        return self.lance_uri or corpus_root / STORE_DIRNAME[self.embed_provider]
 
-    def expected_embedding_identity(self) -> tuple[str, int]:
+    def expected_embedding_identity(self) -> tuple[str, int | None]:
         """Return ``(model_id, dim)`` without building the embedder.
 
         Dependency-free identity for the fail-loud store guard: callers that
@@ -182,6 +207,23 @@ class EmbedSettings(BaseSettings, hide_input_in_errors=True):
         provider stamp without importing boto3 or torch.
         """
         return (self.active_model_id, self.embedding_dim)
+
+
+def _validate_openai_base(base: str) -> None:
+    msg = (
+        "OpenAI base URL must use HTTP(S) with a valid host/port "
+        "and contain no credentials, query, or fragment"
+    )
+    authority = base.partition("://")[2].partition("/")[0]
+    if "?" in base or "#" in base or "@" in authority or any(c.isspace() for c in base):
+        raise ValueError(msg)
+    try:
+        parts = urlsplit(base)
+        port = parts.port  # Rejects non-numeric ports and values outside 0..65535.
+    except ValueError:
+        raise ValueError(msg) from None
+    if parts.scheme not in {"http", "https"} or not parts.hostname or port == 0:
+        raise ValueError(msg)
 
 
 __all__ = [

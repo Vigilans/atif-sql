@@ -2,7 +2,7 @@
 
 The distribution declares exactly one entry point, the console script
 `atif-sql = "atif_cli.app:main"` (`pyproject.toml:75`), and the `main` it names
-installs a WARNING-and-up loguru sink and hands control to cyclopts (`packages/atif-cli/src/atif_cli/app.py:3023`).
+installs a WARNING-and-up loguru sink and hands control to cyclopts (`packages/atif-cli/src/atif_cli/app.py:3035`).
 Every process below therefore begins as a CLI invocation; there is no HTTP, RPC, or queue surface
 to enter through.
 
@@ -10,8 +10,8 @@ The flows below either produce the corpus or consume it: `materialize` fills
 `<corpus_root>/sessions/` (`:1197`), `analyze` fills `<corpus_root>/analytics/` (`:2153`), and
 `query` binds both and runs caller SQL over them (`:1750`). The other commands are subsets of
 these flows: `convert` (`:971`) is one iteration of flow 1's inner loop, `search` (`:2570`)
-re-enters flow 2's registration at `:2678` and adds one kNN statement, `embed` (`:2340`) writes the
-vector store that flow 2 and `search` read, `schema` (`:2949`) and `examples` (`:2826`) answer
+re-enters flow 2's registration at `:2679` and adds one kNN statement, `embed` (`:2340`) writes the
+vector store that flow 2 and `search` read, `schema` (`:2961`) and `examples` (`:2838`) answer
 from static catalog data, and `status` (`:1564`) replays materialize's plan and reads the lake's
 vitals without writing anything.
 
@@ -110,9 +110,9 @@ sequenceDiagram
 
 1. The `query` command resolves the corpus root and reads the active embedder's `(model_id, dim)`
    without constructing the embedder, so the vector store's stamped identity can be checked before
-   anything binds over it (`packages/atif-cli/src/atif_cli/app.py:1657`).
+   anything binds over it (`packages/atif-cli/src/atif_cli/app.py:1656`).
 2. A DuckDB connection is opened with no path or URI, so the engine runs in-process against
-   memory (`:1669`).
+   memory (`:1668`).
 3. Registration builds the whole catalog on that connection in a fixed order (raw TEMP tables,
    base views, VSS, macros, the authorship macro and views, analytics views, analytics macros),
    because each later stage binds against the earlier one at `CREATE` time (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:2301-2325`).

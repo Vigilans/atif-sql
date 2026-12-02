@@ -326,7 +326,13 @@ case "\${1:-}" in
     $LONG_HELP
     ;;
   materialize) echo '{"materialize": "ok"}' ;;
-  status) echo "{\"corpus_root\": \"$term_dir/corpus\"}" ;;
+  status)
+    if [ -n "\${SHIM_EMBED_STORE:-}" ]; then
+      python3 -Ic "import json, os; print(json.dumps({'corpus_root': '$term_dir/corpus', 'embeddings_store': os.environ['SHIM_EMBED_STORE']}))"
+    else
+      echo "{\"corpus_root\": \"$term_dir/corpus\"}"
+    fi
+    ;;
   embed)
     echo "embed \$*" >> "$term_dir/calls.log"
     echo '{"error": {"kind": "terminal_state", "message": "store requires operator action", "hint": null}}' >&2
@@ -368,17 +374,31 @@ else
   fail "suppression did not hold (calls $calls_after_1 -> $calls_after_2, TERMINAL $terminal_lines -> $terminal_lines_2)"
 fi
 
+# A different absent store must lift suppression even when status JSON escapes quotes.
+SHIM_EMBED_STORE="$term_dir/Team \"A\"/store-1" run_materialize_tick
+calls_q1="$(grep -c '^embed' "$term_dir/calls.log")"
+SHIM_EMBED_STORE="$term_dir/Team \"A\"/store-2" run_materialize_tick
+calls_after_switch="$(grep -c '^embed' "$term_dir/calls.log")"
+if [ "$calls_q1" -gt "$calls_after_2" ] && [ "$calls_after_switch" -gt "$calls_q1" ]; then
+  ok "switching between absent stores lifts suppression even across JSON-quoted paths"
+else
+  fail "switching between JSON-quoted absent stores did not retry embed ($calls_after_2 -> $calls_q1 -> $calls_after_switch)"
+fi
+# Re-establish the original absent-store marker for the mtime-only check.
+run_materialize_tick
+calls_before_3="$(grep -c '^embed' "$term_dir/calls.log")"
+
 # Tick 3: clearance — the store dir's mtime changes (the operator acted), so
 # the marker clears and embed is attempted again.
 mkdir -p "$term_dir/corpus/embeddings_lance/embeddings.lance/_versions"
 echo damaged > "$term_dir/corpus/embeddings_lance/embeddings.lance/_versions/1.manifest"
 run_materialize_tick
 calls_after_3="$(grep -c '^embed' "$term_dir/calls.log" 2>/dev/null)" || calls_after_3=0
-if [ "$calls_after_3" -gt "$calls_after_2" ] \
+if [ "$calls_after_3" -gt "$calls_before_3" ] \
    && grep -q 'terminal marker cleared' "$term_run_dir/atif-sql-refresh.log"; then
   ok "clearance works: store mtime change lifts the suppression and embed retries"
 else
-  fail "store mtime change did not lift the suppression (calls $calls_after_2 -> $calls_after_3)"
+  fail "store mtime change did not lift the suppression (calls $calls_before_3 -> $calls_after_3)"
 fi
 
 # Tick 4: the shim's embed failed again on tick 3, so the marker is back and

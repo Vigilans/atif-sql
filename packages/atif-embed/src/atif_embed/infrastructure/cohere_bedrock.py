@@ -45,6 +45,7 @@ from atif_embed.domain.errors import (
     EmbeddingResponseInvalid,
 )
 from atif_embed.domain.text_stamp import MAX_EMBEDDABLE_CHARS, clip_text
+from atif_embed.infrastructure.settings import DEFAULT_DIMENSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -305,7 +306,7 @@ class CohereBedrockEmbedder:
     @property
     def dimension(self) -> int:
         """The output vector width this embedder requests from Cohere."""
-        return self._settings.embedding_dim
+        return self._settings.output_dimension or DEFAULT_DIMENSION["cohere"]
 
     async def embed_documents(self, texts: list[str]) -> list[list[float] | None]:
         """Embed corpus documents in parallel; one slot per input text, in order.

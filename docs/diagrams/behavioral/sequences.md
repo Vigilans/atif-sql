@@ -77,10 +77,10 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI query: `packages/atif-cli/src/atif_cli/app.py:1487`; `duckdb.connect()` at `:1669`, the lake
-  attached at `:1801` when it holds the corpus, `register` called at `:1684`,
-  `_harden_query_connection` at `:545` called from `:1693`, caller SQL executed at `:1715`, emit at
-  `:1721`.
+- CLI query: `packages/atif-cli/src/atif_cli/app.py:1487`; `duckdb.connect()` at `:1668`, the lake
+  attached at `:1801` when it holds the corpus, `register` called at `:1683`,
+  `_harden_query_connection` at `:545` called from `:1692`, caller SQL executed at `:1714`, emit at
+  `:1720`.
 - atif_duck register: `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2224`, whose
   documented order is fixed at `:2244-2252`: `register_raw` `:666` (`register_lake_raw` instead when
   the lake is attached), `register_views` `:1053`, `register_vss` `:1673`, `register_macros` `:1977`,
