@@ -10,7 +10,7 @@ this guide is organized around them:
    (`packages/atif-cli/src/atif_cli/errors.py:30-66`) and it is the primary
    diagnostic. Not every key is reachable.
 2. **The classified error envelope on stderr**: one readable line on a TTY,
-   one JSON object on a pipe (`packages/atif-cli/src/atif_cli/output.py:278-285`).
+   one JSON object on a pipe (`packages/atif-cli/src/atif_cli/output.py:281-288`).
 3. **The loguru sink.** Exactly one, added in `main()`, stderr, WARNING and up unless
    `ATIF_SQL_LOG_LEVEL` sets another level (`packages/atif-cli/src/atif_cli/app.py:3047-3050`).
 4. **The cron refresh log and its marker files**, for anything that failed
@@ -96,7 +96,7 @@ shell-side refresh log.
 | --- | --- | --- | --- |
 | The one loguru sink | stderr, WARNING and above unless `ATIF_SQL_LOG_LEVEL` sets another level; `logger.remove()` deletes loguru's default handler first | `WARNING` / `ERROR`; INFO and DEBUG lines appear only under `ATIF_SQL_LOG_LEVEL=INFO` or `DEBUG` | `packages/atif-cli/src/atif_cli/app.py:3047-3055` |
 | Classified error envelope, pipe form | stderr, one JSON object | `"error"`, `"kind"`, `"hint"` | `packages/atif-cli/src/atif_cli/errors.py:78-86` |
-| Classified error, TTY form | stderr, one line plus an optional hint line | `[<kind>]` at line start, then `hint:` | `packages/atif-cli/src/atif_cli/output.py:279-282` |
+| Classified error, TTY form | stderr, one line plus an optional hint line | `[<kind>]` at line start, then `hint:` | `packages/atif-cli/src/atif_cli/output.py:282-285` |
 | Process exit code | the shell | the reachable `EXIT_CODES` values | `packages/atif-cli/src/atif_cli/errors.py:30-66` |
 | Per-session materialize failures | stderr, table format only | `FAILED <session_id>:`, `UNREADABLE <session_id>`, `REJECTED '<name>'`, and `LAKE PENDING` | `packages/atif-cli/src/atif_cli/app.py:1116-1127` |
 | Materialize report | stdout, JSON on a pipe | `unreadable`, `failures`, `removed_session_ids` | `packages/atif-cli/src/atif_cli/app.py:1071-1097` |
@@ -153,7 +153,7 @@ Cheapest first. Steps 1 through 6 are free and read-only; step 10 spends money.
 2. **Read the last line on stderr.** On a pipe it is the JSON envelope with
    `kind`, `message`, and `hint`; on a TTY it is `[kind] message` plus a
    `hint:` line. The hint names the recovery command in most cases.
-   `packages/atif-cli/src/atif_cli/output.py:271-285`
+   `packages/atif-cli/src/atif_cli/output.py:274-288`
 3. **Run `atif-sql status`.** It replays the exact planning decision
    `materialize` would make, without converting anything, so its
    `stale / up-to-date / live` split answers "would a pass do anything right

@@ -4,8 +4,8 @@ No entity in this workspace carries a `status` enum with declared transitions. T
 declares aren't lifecycles either. `RecordType` (`packages/atif-converter/src/atif_converter/domain/fidelity.py:26`)
 and `FidelityGap` (`:55`) are closed classification vocabularies whose members never move into one
 another. `OutputFormat` (`packages/atif-cli/src/atif_cli/output.py:61`) has one resolution:
-`resolve_format` maps `AUTO` to `TABLE` on a TTY and `JSON` otherwise (`:84`), but that is an
-idempotent function evaluated per emit, a no-op for every explicit format (`:82-83`), whose result
+`resolve_format` maps `AUTO` to `TABLE` on a TTY and `JSON` otherwise (`:85`), but that is an
+idempotent function evaluated per emit, a no-op for every explicit format (`:83-84`), whose result
 is never stored and never advances again. One irreversible resolution with no persisted state is not a
 lifecycle.
 

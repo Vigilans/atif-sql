@@ -206,7 +206,7 @@ The `[embed]` table selects the provider (`cohere`, `gemma`, or `openai`), model
 ### EmbeddingProviderMismatch
 
 ```py
-class EmbeddingProviderMismatch(Exception):  # noqa: N818 — names a store state, not an "*Error"
+class EmbeddingProviderMismatch(Exception):
 ```
 
 Raised on a stamped-versus-active `(model, dim)` mismatch, and terminal by design: vectors from two
@@ -260,7 +260,7 @@ from the text, so a prompt is a pure function of its input and a body can't clos
 ### InvalidSessionInput
 
 ```py
-class InvalidSessionInput(DomainError):  # noqa: N818 — named as a terminal input verdict, not "*Error"
+class InvalidSessionInput(DomainError):
 ```
 
 The supplied path is not a Claude Code session JSONL file.

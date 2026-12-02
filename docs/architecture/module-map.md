@@ -156,8 +156,8 @@ atif-converter, pydantic through atif-corpus) are deferred into the command bodi
   writes one; `cron status` reports per-lane lock and last-run state from injected probes
   (`packages/atif-cli/src/atif_cli/cron.py:7`).
 - `packages/atif-cli/src/atif_cli/output.py`: `--format auto` resolves to a table on a TTY
-  and JSON on a pipe (`packages/atif-cli/src/atif_cli/output.py:84`); `emit_cursor` streams
-  `fetchmany` batches so the client holds one batch (`:158`).
+  and JSON on a pipe (`packages/atif-cli/src/atif_cli/output.py:85`); `emit_cursor` streams
+  `fetchmany` batches so the client holds one batch (`:159`).
 - `packages/atif-cli/src/atif_cli/duck_errors.py`: the duckdb exception classifier, plus a
   widened caught set for the registration path since `EmbeddingProviderMismatch` is not a
   `duckdb.Error` (`packages/atif-cli/src/atif_cli/duck_errors.py:32`).

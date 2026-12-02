@@ -1772,7 +1772,7 @@ def register_vss(
                 LANCE_EXTENSION,
             )
         else:
-            logger.warning(
+            logger.debug(
                 "No Lance embeddings table at {}; creating empty message_embeddings "
                 "table so semantic_search binds. Run `atif-sql embed --all --no-dry-run` "
                 "to backfill.",
