@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from atif_cli.app import convert, embed, materialize, query, search, status
+from atif_cli.app import convert, embed, index, materialize, query, search, status
 from atif_cli.converter_adapter import RealConverter
 from atif_cli.errors import EXIT_CODES
 from atif_cli.output import OutputFormat
@@ -395,17 +395,10 @@ class TestCodexEndToEnd:
         captured = capsys.readouterr()
         assert str(tmp_path / ".atif-sql" / "corpus" / "codex") in captured.out + captured.err
 
-    def test_agent_awareness_stops_at_the_four_documented_commands(self) -> None:
-        """The ``--agent`` surface is a contract: four commands carry it, two do not.
-
-        ``embed`` and ``search`` resolve one corpus root and spend money against
-        it; routing them by agent would need the Codex corpus threaded through
-        the Lance store too, which is a separate change. This test is what keeps
-        the flag from being added to them by accident.
-        """
+    def test_agent_flag_matches_the_documented_commands(self) -> None:
+        """Each agent-scoped command accepts the documented ``--agent`` flag."""
         import inspect
 
-        for command in (convert, materialize, status, query):
+        for command in (convert, materialize, index, status, query, search):
             assert "agent" in inspect.signature(command).parameters, command.__name__
-        for command in (embed, search):
-            assert "agent" not in inspect.signature(command).parameters, command.__name__
+        assert "agent" not in inspect.signature(embed).parameters

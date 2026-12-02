@@ -105,7 +105,7 @@ on import-site count, then on the member's own src line count, descending.
 | polars | atif-analytics | `packages/atif-analytics/pyproject.toml:25` | `packages/atif-analytics/src/atif_analytics/application/use_cases/classify.py:41` |
 | pydantic | atif-converter | `packages/atif-converter/pyproject.toml:23` | `packages/atif-converter/src/atif_converter/domain/atif/trajectory.py:10` |
 | duckdb | atif-duck | `packages/atif-duck/pyproject.toml:20` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:136` |
-| pydantic-settings | atif-duck | `packages/atif-duck/pyproject.toml:26` | `packages/atif-duck/src/atif_duck/infrastructure/lake_settings.py:15` |
+| pydantic-settings | atif-duck | `packages/atif-duck/pyproject.toml:26` | `packages/atif-duck/src/atif_duck/infrastructure/lake_settings.py:17` |
 | tenacity | atif-models | `packages/atif-models/pyproject.toml:32` | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:34` |
 | pyarrow | atif-duck | `packages/atif-duck/pyproject.toml:30` | `packages/atif-duck/src/atif_duck/infrastructure/columnar.py:320` |
 | anyio | atif-models | `packages/atif-models/pyproject.toml:23` | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:30` |
@@ -127,7 +127,7 @@ What the drawn edge deliberately compresses:
   `zstandard` (`:22`). Another member imports loguru and pydantic in more files, and atif-duck wins the
   pydantic-settings tie on src line count, so the attribution rule sources those three elsewhere. atif-corpus
   imports `zstandard` in more files than any other member, and `zstandard` is one of the nodes the legend
-  leaves off the diagram. Its own import sites are real: `packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:26`
+  leaves off the diagram. Its own import sites are real: `packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:27-34`
   and `packages/atif-corpus/src/atif_corpus/domain/sessions.py:29`.
 - **harbor is a dev dependency.** Production code builds on harbor 0.26.0's ATIF data classes
   and validator, vendored in `packages/atif-converter/src/atif_converter/domain/atif/`, and imports nothing from harbor itself.

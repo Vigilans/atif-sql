@@ -18,11 +18,18 @@ vectors, and both stores can live side by side.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal, Self, override
 
 from pydantic import Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    SettingsError,
+    TomlConfigSettingsSource,
+)
 
 #: Matryoshka widths each provider can emit. Cohere Embed v4 takes these four
 #: as ``output_dimension``; EmbeddingGemma 2 is trained for 768 natively and
@@ -43,7 +50,7 @@ STORE_DIRNAME: dict[str, str] = {
 }
 
 
-class EmbedSettings(BaseSettings):
+class EmbedSettings(BaseSettings, hide_input_in_errors=True):
     """Env-driven settings for the embedding pipeline."""
 
     model_config = SettingsConfigDict(
@@ -53,6 +60,37 @@ class EmbedSettings(BaseSettings):
     )
 
     #: Which embedder writes and queries the store: Cohere on Bedrock, or
+    @classmethod
+    @override
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Read [embed] below the environment and .env when file settings are enabled."""
+        sources = (init_settings, env_settings, dotenv_settings)
+        if getattr(dotenv_settings, "env_file", None) is None:
+            return *sources, file_secret_settings
+        explicit = os.environ.get("ATIF_SQL_CONFIG")
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        path = Path(explicit).expanduser() if explicit else config_home / "atif-sql" / "config.toml"
+        if explicit and not path.is_file():
+            msg = f"ATIF_SQL_CONFIG does not name a readable file: {path}"
+            raise SettingsError(msg)
+        try:
+            toml = TomlConfigSettingsSource(
+                settings_cls, toml_file=path, toml_table_header=("embed",)
+            )
+        except KeyError:  # The file can configure other packages only.
+            toml = TomlConfigSettingsSource(settings_cls, toml_file=None)
+        except (OSError, ValueError, AttributeError) as exc:
+            msg = f"could not read [embed] settings from {path}: expected a TOML table in a readable TOML file"
+            raise SettingsError(msg) from exc
+        return *sources, toml, file_secret_settings
+
     #: EmbeddingGemma 2 on this machine.
     embed_provider: Literal["cohere", "gemma"] = "cohere"
     #: Cohere Embed v4 global CRIS profile on bedrock-runtime.

@@ -47,8 +47,8 @@ per run, per pipeline) is stated per row.
 | A returned conflict pair's two uuids must BOTH be real `edges.jsonl` uuids for that session | Analytics | `packages/atif-analytics/src/atif_analytics/application/use_cases/conflicts.py:283-310`; test `packages/atif-analytics/tests/test_resource_guards.py:471` | pair dropped; an unreadable universe drops every pair (fails closed) |
 | An untrusted step body may not present itself as a turn header | Analytics | `packages/atif-analytics/src/atif_analytics/domain/transcript.py:70-91`; tests `packages/atif-analytics/tests/test_resource_guards.py:442` and `packages/atif-analytics/tests/test_resource_guards.py:457` | coerce: `[uuid=` is rewritten to `(uuid=` case-insensitively, length preserved, before any header is built |
 | A friction candidate is a human turn (a main-chain user step whose author is `human`) with a uuid, 1 to `friction_max_chars` characters (default 300, per message); hook feedback, task notifications, retry nudges and image metadata never qualify | Analytics | `packages/atif-analytics/src/atif_analytics/application/use_cases/friction.py:125-143`, `packages/atif-analytics/src/atif_analytics/domain/transcript.py:316-318`; test `packages/atif-analytics/tests/test_friction_tiers.py:98` | filtered out at the candidate boundary; no LLM call is ever made for it |
-| `ATIF_SQL_LLM_FAMILY` must name a family with a wired provider adapter; both registry families (`openai`, `anthropic`) have one, so the validator guards a family that reaches the registry before its adapter does | Models | `packages/atif-models/src/atif_models/infrastructure/settings.py:34` and `packages/atif-models/src/atif_models/infrastructure/settings.py:50-63`; test `packages/atif-models/tests/test_settings.py:71` (narrows `RUNNABLE_FAMILIES` to prove the refusal) | raise `ValueError` at settings load: a startup refusal instead of a Bedrock 400 on every call |
-| `size_for` accepts only a pipeline with an `llm_size_<pipeline>` field | Models | `packages/atif-models/src/atif_models/infrastructure/settings.py:68-78`; test `packages/atif-models/tests/test_settings.py:105` | raise `KeyError` |
+| `ATIF_SQL_LLM_FAMILY` must name a family with a wired provider adapter; both registry families (`openai`, `anthropic`) have one, so the validator guards a family that reaches the registry before its adapter does | Models | `packages/atif-models/src/atif_models/infrastructure/settings.py:42` and `packages/atif-models/src/atif_models/infrastructure/settings.py:89-102`; test `packages/atif-models/tests/test_settings.py:71` (narrows `RUNNABLE_FAMILIES` to prove the refusal) | raise `ValueError` at settings load: a startup refusal instead of a Bedrock 400 on every call |
+| `size_for` accepts only a pipeline with an `llm_size_<pipeline>` field | Models | `packages/atif-models/src/atif_models/infrastructure/settings.py:107-117`; test `packages/atif-models/tests/test_settings.py:105` | raise `KeyError` |
 | A schema with a schema-valued `additionalProperties` (a `dict[str, X]` field) cannot be expressed in OpenAI strict mode | Models | `packages/atif-models/src/atif_models/domain/schema.py:63-69`; test `packages/atif-models/tests/test_schema.py:71` | raise `ValueError` at body-build time |
 | `finish_reason` of `content_filter` or `refusal`, or a non-empty `message.refusal`, is a decline (openai adapter) | Models | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:60`, `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:219-225`; tests `packages/atif-models/tests/test_openai_provider.py:196` and `packages/atif-models/tests/test_openai_provider.py:204` | raise `RefusalError` (terminal, never retried) |
 | `stop_reason` of `refusal` is a decline (anthropic adapter) | Models | `packages/atif-models/src/atif_models/infrastructure/anthropic_bedrock.py:252-257`; test `packages/atif-models/tests/test_anthropic_provider.py:163` | raise `RefusalError` naming the `stop_details.category` (terminal, never retried) |
@@ -62,8 +62,8 @@ per run, per pipeline) is stated per row.
 | Every macro parameter name must have an `ARG_EXEMPLARS` entry | SQL surface | `packages/atif-duck/src/atif_duck/domain/examples.py:67-86`, `packages/atif-duck/src/atif_duck/domain/examples.py:173-183`; test `packages/atif-duck/tests/test_examples.py:220` | `build_examples()` raises; the drift test fails with it |
 | Every catalog object must yield a runnable example or carry a documented `EXCLUSIONS` entry | SQL surface | `packages/atif-duck/src/atif_duck/domain/examples.py:107-112`; test `packages/atif-duck/tests/test_examples.py:192` | drift test fails |
 | A materialized session dir with no `meta.json` is incomplete | SQL surface | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:707-712`, `packages/atif-duck/src/atif_duck/infrastructure/registry.py:771-777`, `packages/atif-duck/src/atif_duck/infrastructure/registry.py:595-600`; test `packages/atif-duck/tests/test_duck_views.py:690` | excluded from every view, plus one WARNING per skipped dir so the exclusion is observable |
-| A real `embed` run needs an explicit scope: `--limit N` or `--all` | CLI | `packages/atif-cli/src/atif_cli/app.py:2456-2466` | exit 64 with the hint naming both flags and `--dry-run` |
-| `search` against an empty embeddings store is not a zero-result query | CLI | `packages/atif-cli/src/atif_cli/app.py:2710-2738` | exit 2 with the hint `atif-sql embed --all --no-dry-run` |
+| A real `embed` run needs an explicit scope: `--limit N` or `--all` | CLI | `packages/atif-cli/src/atif_cli/app.py:2445-2455` | exit 64 with the hint naming both flags and `--dry-run` |
+| `search` against an empty embeddings store is not a zero-result query | CLI | `packages/atif-cli/src/atif_cli/app.py:2702-2730` | exit 2 with the hint `atif-sql embed --all --no-dry-run` |
 
 Notes on two rows above. The strict-JSON transform in
 `packages/atif-models/src/atif_models/domain/schema.py:6-11` is a *rewriting* validation
@@ -159,7 +159,7 @@ pinned by `packages/atif-models/tests/test_anthropic_provider.py:112` and
 | Both `cost_estimate` counters filter on `model_name IS NOT NULL`, because user steps carry no model and would otherwise make every session look like a pricing gap | Application code | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2071-2076`; test `packages/atif-duck/tests/test_duck_views.py:425` |
 | An absent or unattachable Lance store degrades to an empty `message_embeddings` TABLE with the right schema, so `semantic_search` always binds | Application code | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1761-1792`; tests `packages/atif-duck/tests/test_vss.py:209` and `packages/atif-duck/tests/test_vss.py:345` |
 | Exit codes are a stable wire contract: `EXIT_CODES` is the workspace's one table, atif-converter carries no codes of its own (`convert` translates its typed errors), and no number is ever reassigned, so the retired `harbor_missing` keeps 127 | Application code | `packages/atif-cli/src/atif_cli/errors.py:5-17`, `packages/atif-cli/src/atif_cli/errors.py:29-66` |
-| `terminal` versus transient decides the `embed` exit code, so an unattended lane can stop retrying instead of burning identical ticks | Application code | `packages/atif-embed/src/atif_embed/domain/errors.py:17-26`, `packages/atif-cli/src/atif_cli/app.py:2493-2507` |
+| `terminal` versus transient decides the `embed` exit code, so an unattended lane can stop retrying instead of burning identical ticks | Application code | `packages/atif-embed/src/atif_embed/domain/errors.py:17-26`, `packages/atif-cli/src/atif_cli/app.py:2482-2496` |
 
 ## Calculations
 
@@ -224,19 +224,19 @@ perceived pipeline admits a session only at 2 or more pairs
   explicit-scope gate under Embeddings and the SQL surface is what keeps a mistyped `embed`
   from spending. `packages/atif-analytics/src/atif_analytics/application/analyze.py:50`,
   `packages/atif-analytics/src/atif_analytics/application/use_cases/perceived.py:366`,
-  `packages/atif-cli/src/atif_cli/app.py:1902`,
+  `packages/atif-cli/src/atif_cli/app.py:1889`,
   `packages/atif-embed/src/atif_embed/application/embed.py:71`.
 - **Session ceiling:** each LLM pipeline admits at most `llm_max_sessions_per_run`
   sessions per run (default 50, newest-first so fresh sessions win), enforced DURING the
   admission walk so a deferred session is never rendered or eligibility-probed.
-  `packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:84-88`,
+  `packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:121-125`,
   `packages/atif-analytics/src/atif_analytics/application/use_cases/perceived.py:179-199`;
   tests `packages/atif-analytics/tests/test_resource_guards.py:79` and `packages/atif-analytics/tests/test_resource_guards.py:108`.
 - **Cost ceiling:** one `RunBudget` of `llm_max_cost_usd_per_run` (default 25.0 USD per
   `analyze` run, shared across every LLM pipeline) is priced from running actuals and
   checked at every dispatch batch boundary; when crossed, remaining LLM work stops and
   nothing is stamped for unstarted units.
-  `packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:89-93`,
+  `packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:126-130`,
   `packages/atif-analytics/src/atif_analytics/application/analyze.py:85-103`,
   `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:107-158`;
   test `packages/atif-analytics/tests/test_analyze.py:80`.
@@ -265,7 +265,7 @@ perceived pipeline admits a session only at 2 or more pairs
   50,000 characters. Tool calls keep their argument previews either way.
   `packages/atif-analytics/src/atif_analytics/domain/transcript.py:415-423`,
   `packages/atif-analytics/src/atif_analytics/domain/config.py:21-34`,
-  `packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:99-102`;
+  `packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:136-139`;
   tests `packages/atif-analytics/tests/test_transcript.py:57`, `packages/atif-analytics/tests/test_transcript.py:68`, `packages/atif-analytics/tests/test_transcript.py:190`.
 
 ### Model selection
@@ -277,15 +277,15 @@ perceived pipeline admits a session only at 2 or more pairs
   `RUNNABLE_FAMILIES` holds `openai` and `anthropic`, and
   `build_structured_provider` picks the adapter for the resolved spec's family, importing
   only that adapter's module.
-  `packages/atif-models/src/atif_models/infrastructure/settings.py:29-34`,
-  `packages/atif-models/src/atif_models/infrastructure/settings.py:50-63`,
+  `packages/atif-models/src/atif_models/infrastructure/settings.py:37-42`,
+  `packages/atif-models/src/atif_models/infrastructure/settings.py:89-102`,
   `packages/atif-models/src/atif_models/infrastructure/providers.py:20-34`; tests `packages/atif-models/tests/test_settings.py:62`, `packages/atif-models/tests/test_settings.py:65`, and `packages/atif-models/tests/test_anthropic_provider.py:311`.
 - **Per-pipeline size assignment:** classify and friction take `small`, perceived takes
   `medium`, conflicts takes `large` (the hardest judgment task), each overridable via
   `ATIF_SQL_LLM_SIZE_<PIPELINE>`. On the default `openai` family the three sizes are
   `gpt-6-luna`, `gpt-6.1-sol`, and `gpt-6-astra`; on `anthropic` they're
   `claude-haiku-5-5`, `claude-sonnet-5-5`, and `claude-opus-5-5`.
-  `packages/atif-models/src/atif_models/infrastructure/settings.py:65-75`,
+  `packages/atif-models/src/atif_models/infrastructure/settings.py:104-114`,
   `packages/atif-models/src/atif_models/domain/registry.py:113-183`; test `packages/atif-models/tests/test_settings.py:26`.
 
 ### Freshness and data safety
@@ -320,10 +320,10 @@ perceived pipeline admits a session only at 2 or more pairs
   so an unattended lane exits 78 and suppresses retries instead of burning identical
   ticks. `packages/atif-embed/src/atif_embed/domain/embedding_guard.py:3-18`,
   `packages/atif-embed/src/atif_embed/domain/errors.py:29-41`,
-  `packages/atif-cli/src/atif_cli/app.py:2493-2507`.
+  `packages/atif-cli/src/atif_cli/app.py:2482-2496`.
 - **Embed requires an explicit scope:** a bare `atif-sql embed` is a real run and exits 64,
   so a full backfill cannot happen from a mistyped command; `--dry-run` needs no scope
-  because it spends nothing. `packages/atif-cli/src/atif_cli/app.py:2412-2416`, `packages/atif-cli/src/atif_cli/app.py:2456-2466`.
+  because it spends nothing. `packages/atif-cli/src/atif_cli/app.py:2401-2405`, `packages/atif-cli/src/atif_cli/app.py:2445-2455`.
 - **`skip_vss` escape hatch:** registration can skip both the `message_embeddings` view
   and the `semantic_search` macro, because the backfill writes the store the view reads
   and binding it first would be circular. `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2262-2268`;

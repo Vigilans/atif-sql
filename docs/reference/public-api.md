@@ -49,7 +49,7 @@ default, each tool result renders as a one-line size stub and its content never 
 `ATIF_SQL_SESSION_TEXT_TOOL_RESULT_BODIES=true` sends the bodies, each clipped to
 `session_text_tool_result_max_chars`.
 
-`packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:68-194`
+`packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:74-231`
 
 ### AnthropicBedrockProvider
 
@@ -181,7 +181,7 @@ class CorpusSettings(BaseSettings):
 
 Env-driven settings for corpus materialization, read under the `ATIF_SQL_` prefix.
 
-`packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:93-138`
+`packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:100-169`
 
 ### DomainError
 
@@ -203,7 +203,7 @@ class EmbedSettings(BaseSettings):
 Env-driven settings for the embedding pipeline: the provider (`cohere` or `gemma`), each provider's
 model, the output width, batch size, concurrency, and the Lance store directory.
 
-`packages/atif-embed/src/atif_embed/infrastructure/settings.py:46-146` (`EmbedSettings`)
+`packages/atif-embed/src/atif_embed/infrastructure/settings.py:53-184` (`EmbedSettings`)
 
 ### EmbeddingProviderMismatch
 
@@ -279,7 +279,7 @@ Env-driven model selection for the LLM analytics pipelines, and the only place a
 resolved from configuration. Settings load refuses an `llm_family` outside `RUNNABLE_FAMILIES`
 (`openai` and `anthropic`), the families with a wired adapter.
 
-`packages/atif-models/src/atif_models/infrastructure/settings.py:37-133`
+`packages/atif-models/src/atif_models/infrastructure/settings.py:45-172`
 
 ### LlmStructuredProvider
 
@@ -328,7 +328,7 @@ The console-script entry point behind the `atif-sql` command; it replaces loguru
 with WARNING-and-up (`ATIF_SQL_LOG_LEVEL` widens it) so routine reads keep stderr quiet, then hands
 off to the cyclopts app and turns a cyclopts usage error into exit `64`.
 
-`packages/atif-cli/src/atif_cli/app.py:3026-3059`
+`packages/atif-cli/src/atif_cli/app.py:3018-3056`
 
 ### materialize
 

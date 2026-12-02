@@ -10,11 +10,19 @@ is I/O, so this lives in ``infrastructure``.
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
-from typing import cast
+from pathlib import Path
+from typing import cast, override
 
 from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    SettingsError,
+    TomlConfigSettingsSource,
+)
 
 from atif_models.domain.registry import (
     DEFAULT_FAMILY,
@@ -42,6 +50,37 @@ class LlmSettings(BaseSettings):
         env_file=".env",
         extra="ignore",
     )
+
+    @classmethod
+    @override
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Read [models] below the environment and .env when file settings are enabled."""
+        sources = (init_settings, env_settings, dotenv_settings)
+        if getattr(dotenv_settings, "env_file", None) is None:
+            return *sources, file_secret_settings
+        explicit = os.environ.get("ATIF_SQL_CONFIG")
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        path = Path(explicit).expanduser() if explicit else config_home / "atif-sql" / "config.toml"
+        if explicit and not path.is_file():
+            msg = f"ATIF_SQL_CONFIG does not name a readable file: {path}"
+            raise SettingsError(msg)
+        try:
+            toml = TomlConfigSettingsSource(
+                settings_cls, toml_file=path, toml_table_header=("models",)
+            )
+        except KeyError:  # The file can configure other packages only.
+            toml = TomlConfigSettingsSource(settings_cls, toml_file=None)
+        except (OSError, ValueError, AttributeError) as exc:
+            msg = f"could not read [models] settings from {path}: expected a TOML table in a readable TOML file"
+            raise SettingsError(msg) from exc
+        return *sources, toml, file_secret_settings
 
     llm_family: Family = DEFAULT_FAMILY
     llm_region: str = "us-east-1"

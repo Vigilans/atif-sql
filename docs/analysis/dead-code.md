@@ -65,9 +65,9 @@ The limits of this derivation, stated because no index backs it:
   `PLC0415` is off (`pyproject.toml:230`) to satisfy the lean-import assertion at
   `packages/atif-cli/tests/test_lean_import.py:40`, atif-cli's cross-package
   imports sit *inside* command bodies:
-  `packages/atif-cli/src/atif_cli/app.py:1027`,
-  `packages/atif-cli/src/atif_cli/app.py:1311`, and
-  `packages/atif-cli/src/atif_cli/app.py:1661` are all indented. The import graph
+  `packages/atif-cli/src/atif_cli/app.py:1003`,
+  `packages/atif-cli/src/atif_cli/app.py:1287`, and
+  `packages/atif-cli/src/atif_cli/app.py:1648` are all indented. The import graph
   uses `ast.walk`, which descends into function
   bodies, and the reference regex is unanchored, so a deferred import counts as
   an inbound edge.
@@ -82,7 +82,7 @@ The limits of this derivation, stated because no index backs it:
   No `getattr` targets a first-party module object; every site takes an
   instance, an upstream class, or a standard-library or third-party module,
   including
-  `packages/atif-models/src/atif_models/infrastructure/settings.py:116`,
+  `packages/atif-models/src/atif_models/infrastructure/settings.py:155`,
   `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:66`,
   and `packages/atif-cli/src/atif_cli/app.py:310` (`os`).
 
@@ -204,9 +204,9 @@ intra-module use site is named after the table.
 | `migrate_pre_stamp_table` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:365` | 2026-11-03 |
 | `add_chunk` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:468` | 2026-11-03 |
 | `optimize_if_needed` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:486` | 2026-11-03 |
-| `PROVIDER_DIMENSIONS` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:30` | 2026-10-09 |
-| `DEFAULT_DIMENSION` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:36` | 2026-10-09 |
-| `STORE_DIRNAME` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:40` | 2026-10-09 |
+| `PROVIDER_DIMENSIONS` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:37` | 2026-10-09 |
+| `DEFAULT_DIMENSION` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:43` | 2026-10-09 |
+| `STORE_DIRNAME` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:47` | 2026-10-09 |
 | `DomainError` | `packages/atif-models/src/atif_models/domain/ports.py:39` | 2026-08-28 |
 | `ReasoningEffort` | `packages/atif-models/src/atif_models/domain/registry.py:42` | 2026-08-28 |
 
@@ -319,9 +319,9 @@ numbers follow it as plain numbers.
   functions `add_chunk` and `optimize_if_needed` are what the
   `LanceVectorStore` methods of the same names call, at `:665` and `:669`.
 - `PROVIDER_DIMENSIONS` is read at
-  `packages/atif-embed/src/atif_embed/infrastructure/settings.py:99`,
-  `DEFAULT_DIMENSION` at `:104` and again on line 113, and `STORE_DIRNAME` at
-  `:137`.
+  `packages/atif-embed/src/atif_embed/infrastructure/settings.py:137`,
+  `DEFAULT_DIMENSION` at `:142` and again on line 113, and `STORE_DIRNAME` at
+  `:175`.
 - `DomainError` is the base class of `RefusalError` at
   `packages/atif-models/src/atif_models/domain/ports.py:43` and of
   `ProviderUnavailable` at `:51`.
@@ -362,7 +362,7 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
 
 The rest sit in modules that do declare an `__all__` and are deliberately
 absent from it, which is the module saying they aren't exported:
-`packages/atif-cli/src/atif_cli/app.py:2787` (`search_rows`),
+`packages/atif-cli/src/atif_cli/app.py:2779` (`search_rows`),
 `packages/atif-cli/src/atif_cli/corpus.py:71` (`SessionLayout`) and `:158`
 (`CorpusSlimReport`), and
 `packages/atif-duck/src/atif_duck/infrastructure/lake.py:125`
@@ -459,12 +459,12 @@ write, over every tracked file:
 
 Every real consumer bypasses the facade for the deep module:
 
-- `packages/atif-cli/src/atif_cli/app.py:1924` and
-  `packages/atif-cli/src/atif_cli/app.py:2645-2649` import `register` from
+- `packages/atif-cli/src/atif_cli/app.py:1911` and
+  `packages/atif-cli/src/atif_cli/app.py:2635-2639` import `register` from
   `atif_duck.infrastructure.registry`.
-- `packages/atif-cli/src/atif_cli/app.py:2871`:
+- `packages/atif-cli/src/atif_cli/app.py:2863`:
   `from atif_duck.domain.examples import (...)`.
-- `packages/atif-cli/src/atif_cli/app.py:2969`:
+- `packages/atif-cli/src/atif_cli/app.py:2961`:
   `from atif_duck.domain.catalog import (...)`, which takes `MACRO_SIGNATURES`
   and `VIEW_SCHEMA` with their analytics counterparts.
 - `packages/atif-cli/src/atif_cli/duck_errors.py:27`,

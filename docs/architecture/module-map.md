@@ -59,7 +59,7 @@ is the one member permitted to import a sibling: atif-models and nothing else (`
   length, so what a tool returned stays on disk and never reaches Bedrock
   (`packages/atif-analytics/src/atif_analytics/domain/transcript.py:335`).
   `ATIF_SQL_SESSION_TEXT_TOOL_RESULT_BODIES=true` puts the bodies back, each clipped at 50,000
-  characters (`packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:102`, `:98`).
+  characters (`packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:139`, `:135`).
 - `packages/atif-analytics/src/atif_analytics/domain/models.py`: the response schemas, from
   `SessionClassification` (`packages/atif-analytics/src/atif_analytics/domain/models.py:24`) to
   `PerceivedErrorsResult` (`:357`).
@@ -134,8 +134,8 @@ The composition root: it declares five of its six siblings as `==`-pinned depend
 (`packages/atif-cli/pyproject.toml:32-36`) and wires every cross-package seam: the `ConverterPort`
 adapter, the clock, version pins, the DuckDB connection (`packages/atif-cli/src/atif_cli/app.py:7-9`).
 The commands hang off one cyclopts `App`: `@app.command` functions from `convert`
-(`packages/atif-cli/src/atif_cli/app.py:990`) to `schema` (`:2952`), plus the `cron`, `lake`, and
-`corpus` sub-apps registered at `:108-113`, with `main` (`:3026`) exposed as the single console
+(`packages/atif-cli/src/atif_cli/app.py:966`) to `schema` (`:2944`), plus the `cron`, `lake`, and
+`corpus` sub-apps registered at `:108-113`, with `main` (`:3018`) exposed as the single console
 script named `atif-sql` (`pyproject.toml:75`). Heavy imports (duckdb, the ATIF models through
 atif-converter, pydantic through atif-corpus) are deferred into the command bodies that use them so
 `schema`, `--help`, and `--version` stay on a lean import graph that a fresh-interpreter test pins
@@ -400,8 +400,8 @@ which one pure transform enforces before the schema reaches the wire
   `build_runtime_client` (`:88`).
 - `packages/atif-models/src/atif_models/infrastructure/settings.py`: `LlmSettings` carries
   the family, region, concurrency, and per-pipeline size overrides
-  (`packages/atif-models/src/atif_models/infrastructure/settings.py:37`), and settings load refuses
-  a family outside `RUNNABLE_FAMILIES`, openai and anthropic (`:34`).
+  (`packages/atif-models/src/atif_models/infrastructure/settings.py:45`), and settings load refuses
+  a family outside `RUNNABLE_FAMILIES`, openai and anthropic (`:42`).
 - `packages/atif-models/src/atif_models/infrastructure/providers.py`:
   `build_structured_provider`, the factory atif-analytics calls: anthropic gets
   `AnthropicBedrockProvider` and openai gets `OpenAiBedrockProvider`, each module imported only when

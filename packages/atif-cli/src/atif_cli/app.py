@@ -910,43 +910,19 @@ def _corpus_settings(
     source_root: Path | None,
     corpus_root: Path | None,
     agent: str | None = None,
-) -> Any:
-    """Resolve CorpusSettings, letting explicit flags override env/defaults.
-
-    When ``--source-root`` is given without ``--corpus-root``, the corpus
-    root re-derives from the OVERRIDDEN source root's slug, so re-pointing
-    the source can never write into another source's corpus. An explicit
-    ``ATIF_SQL_CORPUS_ROOT`` in the env wins over that re-derivation, because
-    a pinned root is a deliberate statement about where artifacts belong.
-
-    ``agent`` is applied at CONSTRUCTION rather than copied in afterwards,
-    because it is what the settings' own defaults for both roots derive from:
-    a copy would leave a Codex run pointed at the Claude Code source root.
-    """
-    import os
-
+) -> CorpusSettings:
+    """Pass explicit flags as settings inputs, before deriving the selected agent's roots."""
     from atif_corpus.domain.agents import AgentSource as CorpusAgentSource
-    from atif_corpus.domain.slug import corpus_slug
     from atif_corpus.infrastructure.settings import CorpusSettings
 
-    settings = (
-        CorpusSettings(agent=_resolve_agent(agent, CorpusAgentSource))
-        if agent is not None
-        else CorpusSettings()
-    )
+    overrides: dict[str, Any] = {}
+    if agent is not None:
+        overrides["agent"] = _resolve_agent(agent, CorpusAgentSource)
     if source_root is not None:
-        resolved_corpus = corpus_root
-        if resolved_corpus is None and "ATIF_SQL_CORPUS_ROOT" not in os.environ:
-            resolved_corpus = Path.home() / ".atif-sql" / "corpus" / corpus_slug(source_root)
-        settings = settings.model_copy(
-            update={
-                "source_root": source_root,
-                **({"corpus_root": resolved_corpus} if resolved_corpus is not None else {}),
-            }
-        )
-    elif corpus_root is not None:
-        settings = settings.model_copy(update={"corpus_root": corpus_root})
-    return settings
+        overrides["source_root"] = source_root
+    if corpus_root is not None:
+        overrides["corpus_root"] = corpus_root
+    return CorpusSettings(**overrides)
 
 
 def _env_agent() -> str:
@@ -1421,15 +1397,26 @@ def _embed_settings(fmt: OutputFormat) -> EmbedSettings:
     try:
         return EmbedSettings()
     except ValidationError as exc:
+        raise _invalid_settings(exc, fmt) from exc
+
+
+def _invalid_settings(exc: ValueError, fmt: OutputFormat) -> SystemExit:
+    """Report a settings error without echoing user-provided values."""
+    from pydantic import ValidationError
+
+    if isinstance(exc, ValidationError):
         reasons = "; ".join(str(e["msg"]).removeprefix("Value error, ") for e in exc.errors())
-        err = ClassifiedError(
-            kind="invalid_input",
-            exit_code=EXIT_CODES["invalid_input"],
-            message=f"invalid embedding settings: {reasons}",
-            hint="check the ATIF_SQL_EMBED_PROVIDER and ATIF_SQL_OUTPUT_DIMENSION variables",
-        )
-        emit_error(err, fmt)
-        raise SystemExit(err.exit_code) from exc
+        message = f"invalid {exc.title}: {reasons}"
+    else:
+        message = str(exc)
+    err = ClassifiedError(
+        kind="invalid_input",
+        exit_code=EXIT_CODES["invalid_input"],
+        message=message,
+        hint="check your ATIF_SQL_* environment variables, .env, and config.toml",
+    )
+    emit_error(err, fmt)
+    return SystemExit(err.exit_code)
 
 
 def _vector_surface(corpus_root: Path, fmt: OutputFormat) -> dict[str, Any]:
@@ -1764,7 +1751,7 @@ def query(
     requires: str | None = None,
     agent: str | None = None,
     corpus_root: Path | None = None,
-    all_corpora: bool = False,
+    all_corpora: bool | None = None,
     lake: Annotated[bool, cyclopts.Parameter(negative="--no-lake")] = True,
     fmt: Annotated[OutputFormat, cyclopts.Parameter(name="--format")] = OutputFormat.AUTO,
 ) -> None:
@@ -1926,6 +1913,8 @@ def query(
     settings = _corpus_settings(None, corpus_root, agent)
     embed_settings = _embed_settings(fmt)
     expected_model, expected_dim = embed_settings.expected_embedding_identity()
+    if all_corpora is None:
+        all_corpora = settings.all_corpora and agent is None and corpus_root is None and lake
     if all_corpora and not lake:
         err = ClassifiedError(
             kind="invalid_input",
@@ -2240,13 +2229,13 @@ def analyze(
     from atif_analytics.infrastructure.settings import AnalyticsSettings
 
     settings = AnalyticsSettings()
-    if corpus_root is None:
+    if corpus_root is None and "corpus_root" not in settings.model_fields_set:
         # Reuse the corpus-root resolution the other commands share so
         # ATIF_SQL_SOURCE_ROOT/-CORPUS_ROOT behave identically here.
         settings = settings.model_copy(
             update={"corpus_root": _corpus_settings(None, None).corpus_root}
         )
-    else:
+    elif corpus_root is not None:
         settings = settings.model_copy(update={"corpus_root": corpus_root})
     # Budget ceilings: explicit flags beat env/defaults so the crontab line
     # carries the spend cap visibly (CONTRACT-V2 §Cost guards).
@@ -2580,7 +2569,8 @@ def search(
     k: Annotated[int, cyclopts.Parameter(name=["-k", "--k"])] = 10,
     session_id: str | None = None,
     corpus_root: Path | None = None,
-    all_corpora: bool = False,
+    agent: str | None = None,
+    all_corpora: bool | None = None,
     lake: Annotated[bool, cyclopts.Parameter(negative="--no-lake")] = True,
     fmt: Annotated[OutputFormat, cyclopts.Parameter(name="--format")] = OutputFormat.AUTO,
 ) -> None:
@@ -2650,6 +2640,9 @@ def search(
     from atif_embed.application.embed import embed_query
     from atif_embed.domain.errors import DomainError
 
+    settings = _corpus_settings(None, corpus_root, agent)
+    if all_corpora is None:
+        all_corpora = settings.all_corpora and agent is None and corpus_root is None and lake
     if all_corpora and not lake:
         err = ClassifiedError(
             kind="invalid_input",
@@ -2660,7 +2653,6 @@ def search(
         emit_error(err, fmt)
         raise SystemExit(err.exit_code)
 
-    settings = _corpus_settings(None, corpus_root)
     embed_settings = _embed_settings(fmt)
     expected_model, expected_dim = embed_settings.expected_embedding_identity()
     warnings = None
@@ -3040,6 +3032,8 @@ def main() -> None:
     error panel, never cyclopts' own 2, which the table gives to ``empty_session``.
     """
     from loguru import logger
+    from pydantic import ValidationError
+    from pydantic_settings import SettingsError
 
     level = _stderr_log_level()
     logger.remove()
@@ -3052,6 +3046,9 @@ def main() -> None:
         )
     try:
         app(sys.argv[1:], exit_on_error=False)
+    except (SettingsError, ValidationError) as exc:
+        _, bound, _ = app.parse_args(sys.argv[1:], exit_on_error=False)
+        raise _invalid_settings(exc, bound.arguments.get("fmt", OutputFormat.AUTO)) from exc
     except cyclopts.CycloptsError:
         # cyclopts 5 exits 2 on a usage error (unknown option, missing or uncoercible
         # value), and EXIT_CODES gives 2 to empty_session and no_embeddings. A malformed

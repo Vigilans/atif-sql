@@ -21,9 +21,16 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import override
 
 from pydantic import Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    SettingsError,
+    TomlConfigSettingsSource,
+)
 
 from atif_corpus.domain.agents import DEFAULT_AGENT, AgentSource
 from atif_corpus.domain.slug import corpus_slug
@@ -99,6 +106,37 @@ class CorpusSettings(BaseSettings):
         extra="ignore",
     )
 
+    @classmethod
+    @override
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Read [corpus] below the environment and .env when file settings are enabled."""
+        sources = (init_settings, env_settings, dotenv_settings)
+        if getattr(dotenv_settings, "env_file", None) is None:
+            return *sources, file_secret_settings
+        explicit = os.environ.get("ATIF_SQL_CONFIG")
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        path = Path(explicit).expanduser() if explicit else config_home / "atif-sql" / "config.toml"
+        if explicit and not path.is_file():
+            msg = f"ATIF_SQL_CONFIG does not name a readable file: {path}"
+            raise SettingsError(msg)
+        try:
+            toml = TomlConfigSettingsSource(
+                settings_cls, toml_file=path, toml_table_header=("corpus",)
+            )
+        except KeyError:  # The file can configure other packages only.
+            toml = TomlConfigSettingsSource(settings_cls, toml_file=None)
+        except (OSError, ValueError, AttributeError) as exc:
+            msg = f"could not read [corpus] settings from {path}: expected a TOML table in a readable TOML file"
+            raise SettingsError(msg) from exc
+        return *sources, toml, file_secret_settings
+
     #: Which agent's transcripts this corpus holds (``ATIF_SQL_AGENT``).
     agent: AgentSource = DEFAULT_AGENT
     #: Where raw transcripts live: ``<config>/projects`` for Claude Code,
@@ -106,6 +144,8 @@ class CorpusSettings(BaseSettings):
     source_root: Path = Field(default_factory=_default_source_root)
     #: Where materialized artifacts are written (CONTRACT.md layout root).
     corpus_root: Path = Field(default_factory=_default_corpus_root)
+    #: Query and search every registered corpus by default (``ATIF_SQL_ALL_CORPORA``).
+    all_corpora: bool = False
     #: Seconds of source silence before a session may (re)materialize.
     quiesce_seconds: int = 300
     #: Processes for a materialize pass's convert+write stage
@@ -117,17 +157,8 @@ class CorpusSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _apply_agent_defaults(self) -> CorpusSettings:
-        """Re-derive the roots the caller left unset from ``agent``.
-
-        ``model_fields_set`` is the test, and it is the right one: a field
-        filled by its ``default_factory`` is absent from that set while a field
-        populated from the environment or from a keyword is present. So an
-        explicit ``ATIF_SQL_SOURCE_ROOT`` (or an explicit ``corpus_root=``)
-        still wins over the agent default, and only a genuinely unset root
-        moves. With ``agent`` at its default this method changes nothing, which
-        is why every pre-Codex caller observes exactly the previous behavior.
-        """
-        if self.agent is DEFAULT_AGENT:
+        """Explicit settings include TOML values. Leave only the unset roots to the agent."""
+        if self.agent is DEFAULT_AGENT and "source_root" not in self.model_fields_set:
             return self
         source_root = self.source_root
         if "source_root" not in self.model_fields_set:
