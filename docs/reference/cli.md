@@ -2,7 +2,7 @@
 
 The `atif-sql` console script (`pyproject.toml:75`) is the repo's public contract: one cyclopts router (`packages/atif-cli/src/atif_cli/app.py:94`) dispatches the subcommands below, and a root-level `--version` resolves the installed `atif-sql` distribution (`:103`).
 
-These conventions hold across every subcommand. `--format` takes `auto`, `table`, `json`, or `csv` from the `OutputFormat` `StrEnum` at `packages/atif-cli/src/atif_cli/output.py:61`, and `auto` resolves to `table` when stdout is a TTY and `json` otherwise (`packages/atif-cli/src/atif_cli/output.py:84`). Exit codes come from one table, `EXIT_CODES` at `packages/atif-cli/src/atif_cli/errors.py:30`: `0` ok, `2` empty-session / no-embeddings, `64` invalid input or SQL parse error, `65` catalog error / validation error / embedding mismatch / lake mismatch, `70` runtime error / sandbox refusal, `77` root refusal, `78` terminal state / suspicious scan / extension missing / lake unavailable, `127` harbor missing (kept so the table never renumbers; no code path raises it). A number in that table is a wire contract: keys may be added, never renumbered. A usage error cyclopts refuses (an unknown option or command, a missing or uncoercible value) prints cyclopts' error panel and exits `64`, never cyclopts' own `2`. And stderr carries WARNING and above only, so a piped read emits data on stdout and nothing on stderr unless something is wrong; `ATIF_SQL_LOG_LEVEL` widens it (`INFO`, `DEBUG`) and is the only way to reach the INFO surface, because the entry point replaces loguru's default handler and with it the `LOGURU_LEVEL` that would have parameterized it (`packages/atif-cli/src/atif_cli/app.py:2999-3006`).
+These conventions hold across every subcommand. `--format` takes `auto`, `table`, `json`, or `csv` from the `OutputFormat` `StrEnum` at `packages/atif-cli/src/atif_cli/output.py:61`, and `auto` resolves to `table` when stdout is a TTY and `json` otherwise (`packages/atif-cli/src/atif_cli/output.py:84`). Exit codes come from one table, `EXIT_CODES` at `packages/atif-cli/src/atif_cli/errors.py:30`: `0` ok, `2` empty-session / no-embeddings, `64` invalid input or SQL parse error, `65` catalog error / validation error / embedding mismatch / lake mismatch, `70` runtime error / sandbox refusal, `77` root refusal, `78` terminal state / suspicious scan / extension missing / lake unavailable, `127` harbor missing (kept so the table never renumbers; no code path raises it). A number in that table is a wire contract: keys may be added, never renumbered. A usage error cyclopts refuses (an unknown option or command, a missing or uncoercible value) prints cyclopts' error panel and exits `64`, never cyclopts' own `2`. And stderr carries WARNING and above only, so a piped read emits data on stdout and nothing on stderr unless something is wrong; `ATIF_SQL_LOG_LEVEL` widens it (`INFO`, `DEBUG`) and is the only way to reach the INFO surface, because the entry point replaces loguru's default handler and with it the `LOGURU_LEVEL` that would have parameterized it (`packages/atif-cli/src/atif_cli/app.py:3011-3018`).
 
 `analyze` calls Amazon Bedrock and spends money, and so do `embed` and `search` under the default `cohere` embedding provider (the `gemma` provider runs on this machine); the others make no model calls.
 
@@ -116,7 +116,7 @@ Flags:
 
 Both roots resolve through `_corpus_settings` (`:909`), so a `--source-root` given without `--corpus-root` re-derives the corpus root from the overridden source's slug unless `ATIF_SQL_CORPUS_ROOT` is set (`:921-925`).
 
-The report also says how the corpus is stored and how `query` reads it without the lake. `layout` counts the complete sessions still in the old layout (plain JSON files or per-session parquet) and their bytes; the table form prints one line, and `atif-sql corpus slim` converts them. `query path` is `columnar` when every complete session still carries current parquet, `json` when none does (a corpus that materialize wrote or `corpus slim` converted), `mixed` in between, and `empty` when there's no complete session. `status` applies the same per-session predicate the registry does (`meta.columnar_schema` current and all five files present and longer than a parquet header). `packages/atif-cli/src/atif_cli/app.py:1678-1679`
+The report also says how the corpus is stored and how `query` reads it without the lake. `layout` counts the complete sessions still in the old layout (plain JSON files or per-session parquet) and their bytes; the table form prints one line, and `atif-sql corpus slim` converts them. `query path` is `columnar` when every complete session still carries current parquet, `json` when none does (a corpus that materialize wrote or `corpus slim` converted), `mixed` in between, and `empty` when there's no complete session. `status` applies the same per-session predicate the registry does (`meta.columnar_schema` current and all five files present and longer than a parquet header). `packages/atif-cli/src/atif_cli/app.py:1677-1678`
 
 `--vector-probe` prints a timing instead of the report: the exact top-10 cosine scan `search` runs, over this corpus's embeddings store, minus `search`'s join back to `steps` (`packages/atif-cli/src/atif_cli/vector_probe.py:43`). The query vector is the stored embedding of the smallest uuid, so the probe calls no embedding model and reaches no network, and a store gives the same statement every night. Only the scan is timed; attaching the store, counting its rows and reading the probe vector happen first (`packages/atif-cli/src/atif_cli/vector_probe.py:125-127`). The probe vector comes from one statement, `ORDER BY uuid LIMIT 1`, so a row deleted between picking the uuid and reading its vector can't leave the probe with nothing to read. That statement reads every stored vector too, so the timed scan always runs on a warm page cache and one night compares with the next (`packages/atif-cli/src/atif_cli/vector_probe.py:118-120`). It runs on the store's own bounded connection (1 GiB of DuckDB memory, 2 threads, a private spill directory), and it never downloads the lance extension (`packages/atif-cli/src/atif_cli/vector_probe.py:107`). On a store whose fragments haven't been compacted, 2 threads make the scan slower than the one `search` runs on its unbounded connection. It reads every stored vector, so it costs about what a `search` costs, and a plain `status` never runs it (`packages/atif-cli/src/atif_cli/app.py:1342`). The output is `{corpus, store, vector_rows, scan_s}`, with `corpus` the corpus root's directory name and `scan_s` in seconds to the millisecond. The nightly compact lane logs it per corpus as the tripwire for moving `search` onto a vector index (`scripts/atif-sql-refresh.sh:137-158`).
 
@@ -373,15 +373,16 @@ atif-sql analyze --narrate --review --skip-classify --skip-conflicts --skip-fric
 atif-sql embed [OPTIONS]
 ```
 
-Embed unembedded corpus steps and append them to the Lance store, with Cohere Embed v4 on Bedrock by default or with EmbeddingGemma 2 on this machine.
-`packages/atif-cli/src/atif_cli/app.py:2335`
+Embed pending corpus steps and append their vectors to the selected provider's Lance store.
+`packages/atif-cli/src/atif_cli/app.py:2064`
 
 `ATIF_SQL_EMBED_PROVIDER` picks the embedder:
 
 - `cohere` (the default) sends step text to Cohere Embed v4 on Bedrock, which bills the AWS account, and writes `<corpus_root>/embeddings_lance` at 1024 dimensions (256, 512, or 1536 with `ATIF_SQL_OUTPUT_DIMENSION`).
-- `gemma` runs `google/embeddinggemma-2` text-only on this machine at a pinned revision, free, and writes `<corpus_root>/embeddings_lance_gemma` at 768 dimensions (512, 256, or 128 with `ATIF_SQL_OUTPUT_DIMENSION`). It needs the `local` extra and downloads about 1.5 GB into the Hugging Face cache on first use; `HF_HUB_OFFLINE=1` keeps later runs off the network. `ATIF_SQL_GEMMA_DEVICE` (`auto`, `cpu`, `cuda`, `mps`) and `ATIF_SQL_GEMMA_BATCH_SIZE` (default 32) tune it. `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:193`
+- `gemma` runs `google/embeddinggemma-2` text-only on this machine at a pinned revision, free, and writes `<corpus_root>/embeddings_lance_gemma` at 768 dimensions (512, 256, or 128 with `ATIF_SQL_OUTPUT_DIMENSION`). It needs the `local` extra and downloads about 1.5 GB into the Hugging Face cache on first use; `HF_HUB_OFFLINE=1` keeps later runs off the network. `ATIF_SQL_GEMMA_DEVICE` (`auto`, `cpu`, `cuda`, `mps`) and `ATIF_SQL_GEMMA_BATCH_SIZE` (default 32) tune it. `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:194`
+- `openai` sends text to `ATIF_SQL_OPENAI_BASE_URL` with `ATIF_SQL_OPENAI_MODEL_ID`. Set `ATIF_SQL_OUTPUT_DIMENSION` to request a width or leave it unset to use the returned width. Set `ATIF_SQL_EMBED_PROVIDER_NAME` to choose a named store. `ATIF_SQL_OPENAI_API_KEY_ENV` names the bearer token variable and defaults to `OPENAI_API_KEY`. An empty or unset token sends no authorization header.
 
-Each store is stamped with the model and width that wrote it, so a store written by one provider refuses the other's vectors rather than mixing two vector spaces. `ATIF_SQL_LANCE_URI` names one store for either provider.
+Each store records its model and width. `ATIF_SQL_LANCE_URI` overrides the store path for any provider. The store refuses vectors with a different identity.
 
 Flags:
 
@@ -409,15 +410,15 @@ Semantic top-k nearest-neighbor search over step embeddings.
 
 Flags:
 
-- `QUERY_TEXT`: required positional-only text, embedded by the provider `ATIF_SQL_EMBED_PROVIDER` selects: Cohere Embed v4 in `search_query` mode, or EmbeddingGemma 2 on this machine under its `SearchQuery` prompt. The search reads that provider's store. `:2566`
-- `-k` / `--k`: top-k; default `10`. Apart from the `-h` help flag cyclopts adds, it's the CLI's only short flag. `:2569`
-- `--session-id`: confine the kNN to one session. `:2570`
-- `--corpus-root`: override the materialized corpus root. `:2571`
-- `--all-corpora`: search every corpus's embedding store and add a `corpus` column; exits `78` without a usable lake and `64` together with `--no-lake`. `:2573`
-- `--lake` / `--no-lake`: read the lake when it holds the corpus (default), or read the per-session files. `:2574`
-- `--format`: output format. `:2575`
+- `QUERY_TEXT` is required positional-only text. Cohere uses `search_query`, EmbeddingGemma 2 uses its `SearchQuery` prompt, and `openai` sends the text to the configured endpoint. Search reads the selected provider's store. `:2295`
+- `-k` / `--k`: top-k; default `10`. Apart from the `-h` help flag cyclopts adds, it's the CLI's only short flag. `:2298`
+- `--session-id`: confine the kNN to one session. `:2299`
+- `--corpus-root`: override the materialized corpus root. `:2300`
+- `--all-corpora`: search every corpus's embedding store and add a `corpus` column; exits `78` without a usable lake and `64` together with `--no-lake`. `:2301`
+- `--lake` / `--no-lake`: read the lake when it holds the corpus (default), or read the per-session files. `:2302`
+- `--format`: output format. `:2303`
 
-Output columns are `uuid`, `session_id`, `snippet`, and `sim` (`:2766-2769`), plus `corpus` under `--all-corpora`, ranked by cosine distance ascending so the highest similarity comes first (`:2774`).
+Output columns are `uuid`, `session_id`, `snippet`, and `sim` (`:2778-2781`), plus `corpus` under `--all-corpora`, ranked by cosine distance ascending so the highest similarity comes first (`:2786`).
 
 Exit codes: `0` success, `2` no embeddings yet, `64` `--all-corpora` together with `--no-lake`, `65` embedding mismatch when the store was written by another provider, `70` runtime, including a failed query embedding, `77` `root_refused`, `78` a store whose lance DuckDB extension isn't installed, `--all-corpora` without a usable lake, the `gemma` provider without the `local` extra, or a store holding a Lance dataset the extension can't open; that message names the store and says how to restore it. `:2617-2624`
 
@@ -438,7 +439,7 @@ Flags:
 
 Both value sets are `Literal` aliases in the producer package: `Requires` at `packages/atif-duck/src/atif_duck/domain/examples.py:56` and `Category` at `:54`, exported as tuples at `:64` and `:65`.
 
-Exit codes: `0` ok, `64` unknown `--category` or `--requires` value. `packages/atif-cli/src/atif_cli/app.py:2874-2884`
+Exit codes: `0` ok, `64` unknown `--category` or `--requires` value. `packages/atif-cli/src/atif_cli/app.py:2886-2896`
 
 ## schema
 
@@ -447,13 +448,13 @@ atif-sql schema [OPTIONS]
 ```
 
 List every core and analytics view with its columns and every macro signature, each with its `requires` value.
-`packages/atif-cli/src/atif_cli/app.py:2944`
+`packages/atif-cli/src/atif_cli/app.py:2956`
 
 Flags:
 
-- `--format`: a TTY listing, or a JSON object carrying `views`, `view_requires` (view name to `requires`), `macros` (each with `name`, `params`, and `requires`), and `examples_hint`. `:2946`
+- `--format`: a TTY listing, or a JSON object carrying `views`, `view_requires` (view name to `requires`), `macros` (each with `name`, `params`, and `requires`), and `examples_hint`. `:2958`
 
-The answer comes from the static `VIEW_SCHEMA`, `MACRO_SIGNATURES`, `ANALYTICS_VIEW_SCHEMA`, and `ANALYTICS_MACRO_SIGNATURES` dicts with no DuckDB import and no view registration. `requires` is `core` for an object that binds on any corpus, `analytics` for one that binds once `analyze` has written its parquet, and `vss` for one that needs the embedding store. `:2961-2970`
+The answer comes from the static `VIEW_SCHEMA`, `MACRO_SIGNATURES`, `ANALYTICS_VIEW_SCHEMA`, and `ANALYTICS_MACRO_SIGNATURES` dicts with no DuckDB import and no view registration. `requires` is `core` for an object that binds on any corpus, `analytics` for one that binds once `analyze` has written its parquet, and `vss` for one that needs the embedding store. `:2973-2982`
 
 ## `lake`
 

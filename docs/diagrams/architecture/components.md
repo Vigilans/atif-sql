@@ -66,7 +66,7 @@ in `ModelRegistry`: `spec_for` is a method of `LlmSettings`, and `classify_struc
 method.
 `AtifCliApp`'s entries each carry an `@app.command` decorator on the line
 above; `app` is the `cyclopts.App` at `packages/atif-cli/src/atif_cli/app.py:94`
-and `main` at `packages/atif-cli/src/atif_cli/app.py:3018` is the `atif-sql`
+and `main` at `packages/atif-cli/src/atif_cli/app.py:3030` is the `atif-sql`
 console script declared at `pyproject.toml:75`.
 
 | Class | Workspace member | Method entry | Declared at |
@@ -90,9 +90,9 @@ console script declared at `pyproject.toml:75`.
 | `DuckRegistry` | atif-duck | `register_macros` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1977` |
 | `DuckRegistry` | atif-duck | `register_authorship` | `packages/atif-duck/src/atif_duck/infrastructure/authorship.py:38` |
 | `DuckRegistry` | atif-duck | `build_examples` | `packages/atif-duck/src/atif_duck/domain/examples.py:203` |
-| `EmbedBackfill` | atif-embed | `run_backfill` | `packages/atif-embed/src/atif_embed/application/embed.py:63` |
-| `EmbedBackfill` | atif-embed | `embed_query` | `packages/atif-embed/src/atif_embed/application/embed.py:286` |
-| `EmbedBackfill` | atif-embed | `discover_unembedded` | `packages/atif-embed/src/atif_embed/application/embed.py:45` |
+| `EmbedBackfill` | atif-embed | `run_backfill` | `packages/atif-embed/src/atif_embed/application/embed.py:64` |
+| `EmbedBackfill` | atif-embed | `embed_query` | `packages/atif-embed/src/atif_embed/application/embed.py:294` |
+| `EmbedBackfill` | atif-embed | `discover_unembedded` | `packages/atif-embed/src/atif_embed/application/embed.py:46` |
 | `AnalyticsPipelines` | atif-analytics | `run_analyze` | `packages/atif-analytics/src/atif_analytics/application/analyze.py:45` |
 | `AnalyticsPipelines` | atif-analytics | `classify_sessions` | `packages/atif-analytics/src/atif_analytics/application/use_cases/classify.py:374` |
 | `AnalyticsPipelines` | atif-analytics | `detect_conflicts` | `packages/atif-analytics/src/atif_analytics/application/use_cases/conflicts.py:354` |
@@ -133,7 +133,7 @@ root. Those edges are the whole of its outbound surface: an unanchored grep for
 | --- | --- | --- | --- |
 | `AtifCliApp -> AtifConverter` | converts | `packages/atif-cli/src/atif_cli/app.py:1003` | `packages/atif-cli/src/atif_cli/app.py:1017` |
 | `AtifCliApp -> CorpusMaterializer` | materializes | `packages/atif-cli/src/atif_cli/app.py:1283` | `packages/atif-cli/src/atif_cli/app.py:1313` |
-| `AtifCliApp -> DuckRegistry` | registers | `packages/atif-cli/src/atif_cli/app.py:1911`, `packages/atif-cli/src/atif_cli/app.py:2635-2639` | `packages/atif-cli/src/atif_cli/app.py:1944`, `packages/atif-cli/src/atif_cli/app.py:2673` |
+| `AtifCliApp -> DuckRegistry` | registers | `packages/atif-cli/src/atif_cli/app.py:1911`, `packages/atif-cli/src/atif_cli/app.py:2635-2639` | `packages/atif-cli/src/atif_cli/app.py:1944`, `packages/atif-cli/src/atif_cli/app.py:2674` |
 | `AtifCliApp -> AnalyticsPipelines` | dispatches | `packages/atif-cli/src/atif_cli/app.py:2228` | `packages/atif-cli/src/atif_cli/app.py:2249` |
 | `AtifCliApp -> EmbedBackfill` | embeds | `packages/atif-cli/src/atif_cli/app.py:2440` | `packages/atif-cli/src/atif_cli/app.py:2474` |
 | `AnalyticsPipelines -> ModelRegistry` | resolves | `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:52` | `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:55`, `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:58` |

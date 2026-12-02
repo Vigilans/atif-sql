@@ -62,3 +62,14 @@ def test_duckdb_text_rows_satisfies_text_rows_port() -> None:
     rows: TextRowsPort = DuckDbTextRows()
     for member in _protocol_members(TextRowsPort):
         assert hasattr(rows, member), f"DuckDbTextRows is missing {member}"
+
+
+def test_openai_embedder_satisfies_embedding_provider() -> None:
+    from atif_embed.infrastructure.openai_compatible import OpenAICompatibleEmbedder
+
+    settings = EmbedSettings(
+        embed_provider="openai", openai_base_url="http://localhost/v1", output_dimension=2
+    )
+    provider: EmbeddingProvider = OpenAICompatibleEmbedder(settings)
+    for member in _protocol_members(EmbeddingProvider):
+        assert hasattr(provider, member), f"OpenAICompatibleEmbedder is missing {member}"

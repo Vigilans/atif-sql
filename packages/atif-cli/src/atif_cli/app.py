@@ -1598,13 +1598,12 @@ def status(
     parquet was dropped), ``mixed`` in between. It applies the same
     per-session predicate the registry does.
 
-    ``vector search`` says whether ``semantic_search`` and ``search`` can
-    reach an embeddings store: ``ready`` (store present, lance extension
-    installed), ``no_store`` (run ``atif-sql embed``), or
-    ``extension_missing`` (a store exists but the DuckDB lance extension is
-    not installed; ``query`` binds ``message_embeddings`` empty rather than
-    downloading it, so run ``atif-sql embed --install-extension``). Read
-    from DuckDB's local extension listing; never installs anything.
+    ``embeddings_store`` names the selected provider's store, even before it exists.
+    ``vector_search`` reports ``ready`` when that store and the lance extension are
+    present, ``no_store`` when the store needs an ``atif-sql embed`` run, or
+    ``extension_missing`` when DuckDB's local extension listing lacks lance.
+    In the last case ``query`` binds ``message_embeddings`` empty until
+    ``atif-sql embed --install-extension`` installs the extension.
 
     ``--vector-probe`` prints a timing instead of the report. It runs the
     exact top-10 cosine scan ``search`` runs over the embeddings store, with
@@ -1728,6 +1727,7 @@ def status(
                 "query_path": coverage.query_path,
                 "layout": storage.as_dict(),
                 "lance_extension_installed": vector["lance_extension_installed"],
+                "embeddings_store": vector["embeddings_store"],
                 "embeddings_store_present": vector["embeddings_store_present"],
                 "vector_search": vector["vector_search"],
                 "lake": lake_block,
@@ -2638,7 +2638,8 @@ def search(
         register,
     )
     from atif_embed.application.embed import embed_query
-    from atif_embed.domain.errors import DomainError
+    from atif_embed.domain.embedding_guard import ensure_store_matches
+    from atif_embed.domain.errors import DomainError, EmbeddingProviderMismatch
 
     settings = _corpus_settings(None, corpus_root, agent)
     if all_corpora is None:
@@ -2699,8 +2700,8 @@ def search(
             )
             raise SystemExit(EXIT_CODES["extension_missing"])
 
-        row = con.execute("SELECT count(*) FROM message_embeddings").fetchone()
-        if not row or int(row[0]) == 0:
+        row = con.execute("SELECT model, dim FROM message_embeddings LIMIT 1").fetchone()
+        if row is None:
             # No rows can also mean a store the extension can't open, which
             # binds as an empty one; embedding into it can't fix that.
             unreadable = [uri for uri in stores or [lance_uri] if lance_store_unreadable(con, uri)]
@@ -2731,6 +2732,17 @@ def search(
 
         try:
             qv = embed_query(query_text, settings=embed_settings)
+            ensure_store_matches(
+                stored_model=row[0],
+                stored_dim=row[1],
+                expected_model=expected_model,
+                expected_dim=len(qv),
+            )
+        except EmbeddingProviderMismatch as exc:
+            emit_error(
+                ClassifiedError(kind="embedding_mismatch", exit_code=65, message=str(exc)), fmt
+            )
+            raise SystemExit(EXIT_CODES["embedding_mismatch"]) from exc
         except DomainError as exc:
             kind = "terminal_state" if exc.terminal else "runtime_error"
             emit_error(

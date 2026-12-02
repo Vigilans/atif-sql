@@ -424,9 +424,9 @@ fi
 # Retrying those anyway is how the 2026-08-24 schema-stale condition burned
 # 400+ identical 10-minute ticks over 3 days with zero escalation. On 78 this
 # lane logs ONE loud TERMINAL line, drops a marker keyed on the store path +
-# its mtime, and skips embed for that corpus until the store's directory
-# mtime changes (an rm -rf, a rebuild, a restore — any operator touch clears
-# it). Every other nonzero exit stays transient: next tick retries.
+# its mtime, and skips embed for that corpus while both still match. Selecting
+# another store, rebuilding it, or restoring a nested manifest lifts the
+# suppression. Every other nonzero exit stays transient: next tick retries.
 
 embed_store_dir() {
   # Resolve the corpus's Lance store directory the same way atif-embed does:
@@ -440,17 +440,19 @@ embed_store_dir() {
     printf '%s\n' "$ATIF_SQL_LANCE_URI"
     return
   fi
-  local status_json store corpus_root
+  local status_json
   status_json="$("$ATIF_SQL" status --format json 2>/dev/null 9>&-)"
-  store="$(printf '%s\n' "$status_json" \
-    | sed -n 's/.*"embeddings_store": *"\([^"]*\)".*/\1/p' | head -n 1)"
-  if [ -n "$store" ]; then
-    printf '%s\n' "$store"
-    return
-  fi
-  corpus_root="$(printf '%s\n' "$status_json" \
-    | sed -n 's/.*"corpus_root": *"\([^"]*\)".*/\1/p' | head -n 1)"
-  [ -n "$corpus_root" ] && printf '%s/embeddings_lance\n' "$corpus_root"
+  printf '%s' "$status_json" | python3 -Ic '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+root = d.get("corpus_root") or ""
+store = d.get("embeddings_store") or (root + "/embeddings_lance" if root else "")
+if store:
+    print(store)
+'
 }
 
 store_mtime() {
@@ -473,16 +475,16 @@ run_embed_piggyback() {
   local marker="$RUN_DIR/atif-sql-embed-terminal-$name.marker"
   local store_dir
   store_dir="$(embed_store_dir)"
-
   if [ -f "$marker" ]; then
-    local recorded_mtime current_mtime
+    local recorded_dir recorded_mtime current_mtime
+    recorded_dir="$(sed -n '1p' "$marker")"
     recorded_mtime="$(sed -n '2p' "$marker")"
     current_mtime="$(store_mtime "$store_dir")"
-    if [ "$current_mtime" = "$recorded_mtime" ]; then
+    if [ "$store_dir" = "$recorded_dir" ] && [ "$current_mtime" = "$recorded_mtime" ]; then
       log "$name: embed suppressed (terminal condition persists; clear by fixing the store at $store_dir)"
       return 0
     fi
-    log "$name: terminal marker cleared (store mtime changed at $store_dir) — resuming embed"
+    log "$name: terminal marker cleared (store path or mtime changed at $store_dir) — resuming embed"
     rm -f "$marker"
   fi
 
@@ -497,7 +499,7 @@ run_embed_piggyback() {
     reason="$(sed -n 's/.*"message": *"\([^"]*\)".*/\1/p' "$embed_err" | head -n 1 | cut -c1-200)"
     [ -n "$reason" ] || reason="exit 78 with no parseable error envelope"
     printf '%s\n%s\n%s\n' "$store_dir" "$(store_mtime "$store_dir")" "$reason" > "$marker"
-    log "TERMINAL: embed for $name requires operator action ($reason) — suppressing retries until store mtime changes"
+    log "TERMINAL: embed for $name requires operator action ($reason) — suppressing retries until store path or mtime changes"
   else
     log "$name: embed FAILED (exit $rc, non-fatal; next tick retries)"
   fi

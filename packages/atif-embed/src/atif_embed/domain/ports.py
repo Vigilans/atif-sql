@@ -43,8 +43,8 @@ class EmbeddingProvider(Protocol):
         ...
 
     @property
-    def dimension(self) -> int:
-        """Fixed output vector width."""
+    def dimension(self) -> int | None:
+        """Requested vector width, or None when the endpoint supplies it."""
         ...
 
     async def embed_documents(self, texts: list[str]) -> list[list[float] | None]:

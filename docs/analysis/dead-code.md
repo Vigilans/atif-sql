@@ -67,7 +67,7 @@ The limits of this derivation, stated because no index backs it:
   imports sit *inside* command bodies:
   `packages/atif-cli/src/atif_cli/app.py:1003`,
   `packages/atif-cli/src/atif_cli/app.py:1287`, and
-  `packages/atif-cli/src/atif_cli/app.py:1648` are all indented. The import graph
+  `packages/atif-cli/src/atif_cli/app.py:1647` are all indented. The import graph
   uses `ast.walk`, which descends into function
   bodies, and the reference regex is unanchored, so a deferred import counts as
   an inbound edge.
@@ -75,7 +75,7 @@ The limits of this derivation, stated because no index backs it:
   imported by string: the `importlib` uses in `src` are
   `packages/atif-cli/src/atif_cli/app.py:133`, which reads an installed
   distribution's version, and
-  `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:115`, which
+  `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:116`, which
   imports `torch` and `sentence_transformers` by name. The `importlib` uses
   outside `src` load `scripts/` files by path, import upstream harbor modules,
   read installed versions, or probe for third-party packages.
@@ -195,18 +195,18 @@ intra-module use site is named after the table.
 | `StepMemberAccess` | `packages/atif-duck/src/atif_duck/infrastructure/projections.py:40` | 2026-09-12 |
 | `is_compressed` | `packages/atif-duck/src/atif_duck/infrastructure/stored_artifacts.py:41` | 2026-09-28 |
 | `SqlFragment` | `packages/atif-embed/src/atif_embed/domain/sql_literal.py:30` | 2026-09-12 |
-| `TEXT_ONLY_CONFIG` | `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:60` | 2026-10-09 |
-| `INSTALL_HINT` | `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:68` | 2026-10-09 |
-| `pick_device` | `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:121` | 2026-10-09 |
-| `pick_dtype` | `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:133` | 2026-10-09 |
+| `TEXT_ONLY_CONFIG` | `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:61` | 2026-10-09 |
+| `INSTALL_HINT` | `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:69` | 2026-10-09 |
+| `pick_device` | `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:122` | 2026-10-09 |
+| `pick_dtype` | `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:134` | 2026-10-09 |
 | `watermark_position` | `packages/atif-embed/src/atif_embed/infrastructure/lake_text_rows.py:79` | 2026-09-28 |
 | `write_schema_version` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:358` | 2026-08-28 |
 | `migrate_pre_stamp_table` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:365` | 2026-11-03 |
-| `add_chunk` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:468` | 2026-11-03 |
-| `optimize_if_needed` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:486` | 2026-11-03 |
-| `PROVIDER_DIMENSIONS` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:37` | 2026-10-09 |
-| `DEFAULT_DIMENSION` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:43` | 2026-10-09 |
-| `STORE_DIRNAME` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:47` | 2026-10-09 |
+| `add_chunk` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:471` | 2026-11-03 |
+| `optimize_if_needed` | `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:489` | 2026-11-03 |
+| `PROVIDER_DIMENSIONS` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:35` | 2026-10-09 |
+| `DEFAULT_DIMENSION` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:41` | 2026-10-09 |
+| `STORE_DIRNAME` | `packages/atif-embed/src/atif_embed/infrastructure/settings.py:45` | 2026-10-09 |
 | `DomainError` | `packages/atif-models/src/atif_models/domain/ports.py:39` | 2026-08-28 |
 | `ReasoningEffort` | `packages/atif-models/src/atif_models/domain/registry.py:42` | 2026-08-28 |
 
@@ -307,9 +307,9 @@ numbers follow it as plain numbers.
   constructed at `:49`. The `SqlFragment` imported across atif-duck is
   atif-duck's own twin.
 - In `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py`,
-  `TEXT_ONLY_CONFIG` is copied into the model's config arguments at `:167`;
-  `INSTALL_HINT` ends the missing-dependency message at `:117`; `pick_device`
-  and `pick_dtype` are called at `:153` and `:154`.
+  `TEXT_ONLY_CONFIG` is copied into the model's config arguments at `:168`;
+  `INSTALL_HINT` ends the missing-dependency message at `:118`; `pick_device`
+  and `pick_dtype` are called at `:154` and `:155`.
 - `watermark_position` is called at
   `packages/atif-embed/src/atif_embed/infrastructure/lake_text_rows.py:149`.
 - `write_schema_version` is called at
@@ -317,11 +317,11 @@ numbers follow it as plain numbers.
   again on lines 398 and 401; `migrate_pre_stamp_table` at
   `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:430`; the module
   functions `add_chunk` and `optimize_if_needed` are what the
-  `LanceVectorStore` methods of the same names call, at `:665` and `:669`.
+  `LanceVectorStore` methods of the same names call, at `:672` and `:676`.
 - `PROVIDER_DIMENSIONS` is read at
-  `packages/atif-embed/src/atif_embed/infrastructure/settings.py:137`,
-  `DEFAULT_DIMENSION` at `:142` and again on line 113, and `STORE_DIRNAME` at
-  `:175`.
+  `packages/atif-embed/src/atif_embed/infrastructure/settings.py:159`,
+  `DEFAULT_DIMENSION` at `:164` and `:176`, and `STORE_DIRNAME` at
+  `:200`.
 - `DomainError` is the base class of `RefusalError` at
   `packages/atif-models/src/atif_models/domain/ports.py:43` and of
   `ProviderUnavailable` at `:51`.
@@ -362,7 +362,7 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
 
 The rest sit in modules that do declare an `__all__` and are deliberately
 absent from it, which is the module saying they aren't exported:
-`packages/atif-cli/src/atif_cli/app.py:2779` (`search_rows`),
+`packages/atif-cli/src/atif_cli/app.py:2791` (`search_rows`),
 `packages/atif-cli/src/atif_cli/corpus.py:71` (`SessionLayout`) and `:158`
 (`CorpusSlimReport`), and
 `packages/atif-duck/src/atif_duck/infrastructure/lake.py:125`
@@ -462,9 +462,9 @@ Every real consumer bypasses the facade for the deep module:
 - `packages/atif-cli/src/atif_cli/app.py:1911` and
   `packages/atif-cli/src/atif_cli/app.py:2635-2639` import `register` from
   `atif_duck.infrastructure.registry`.
-- `packages/atif-cli/src/atif_cli/app.py:2863`:
+- `packages/atif-cli/src/atif_cli/app.py:2875`:
   `from atif_duck.domain.examples import (...)`.
-- `packages/atif-cli/src/atif_cli/app.py:2961`:
+- `packages/atif-cli/src/atif_cli/app.py:2973`:
   `from atif_duck.domain.catalog import (...)`, which takes `MACRO_SIGNATURES`
   and `VIEW_SCHEMA` with their analytics counterparts.
 - `packages/atif-cli/src/atif_cli/duck_errors.py:27`,

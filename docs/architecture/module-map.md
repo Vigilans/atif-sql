@@ -134,8 +134,8 @@ The composition root: it declares five of its six siblings as `==`-pinned depend
 (`packages/atif-cli/pyproject.toml:32-36`) and wires every cross-package seam: the `ConverterPort`
 adapter, the clock, version pins, the DuckDB connection (`packages/atif-cli/src/atif_cli/app.py:7-9`).
 The commands hang off one cyclopts `App`: `@app.command` functions from `convert`
-(`packages/atif-cli/src/atif_cli/app.py:966`) to `schema` (`:2944`), plus the `cron`, `lake`, and
-`corpus` sub-apps registered at `:108-113`, with `main` (`:3018`) exposed as the single console
+(`packages/atif-cli/src/atif_cli/app.py:966`) to `schema` (`:2956`), plus the `cron`, `lake`, and
+`corpus` sub-apps registered at `:108-113`, with `main` (`:3030`) exposed as the single console
 script named `atif-sql` (`pyproject.toml:75`). Heavy imports (duckdb, the ATIF models through
 atif-converter, pydantic through atif-corpus) are deferred into the command bodies that use them so
 `schema`, `--help`, and `--version` stay on a lean import graph that a fresh-interpreter test pins
@@ -180,7 +180,7 @@ corpus reader behind `TextRowsPort`
 (`packages/atif-embed/src/atif_embed/domain/ports.py:37`). `run_backfill` anti-joins step text against
 the store's uuid-to-text-hash map, embeds the misses, and bounds loss in layers: chunked discovery,
 mid-run checkpoints, and per-batch isolation inside a chunk
-(`packages/atif-embed/src/atif_embed/application/embed.py:63`). Stamps keep the vector space
+(`packages/atif-embed/src/atif_embed/application/embed.py:64`). Stamps keep the vector space
 honest: `model_id` and `dimension` on every row, checked on both the write and the read path so a
 provider switch fails loud instead of corrupting kNN
 (`packages/atif-embed/src/atif_embed/domain/embedding_guard.py:3`), and `text_hash` of the exact text
@@ -198,13 +198,13 @@ per-session reader otherwise.
   connection with the lance extension loaded and the store directory attached
   (`packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:240`), then open or
   create, online-migrate, delete by uuid, append, and compact plus vacuum, all as SQL
-  (`packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:597`).
+  (`packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:600`).
 - `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py`: the `invoke_model`
   adapter under a tenacity retry with botocore retries off, and the document-`int8` / query-`float`
-  asymmetry (`packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:285`).
+  asymmetry (`packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:286`).
 - `packages/atif-embed/src/atif_embed/application/embed.py`: `discover_unembedded`
-  (`packages/atif-embed/src/atif_embed/application/embed.py:45`), `run_backfill` (`:63`), and the sync
-  `embed_query` the search command calls (`:286`).
+  (`packages/atif-embed/src/atif_embed/application/embed.py:46`), `run_backfill` (`:64`), and the sync
+  `embed_query` the search command calls (`:294`).
 - `packages/atif-embed/src/atif_embed/infrastructure/corpus_text_rows.py`: reads the
   contract corpus layout with its own DuckDB connection, since importing atif-duck is forbidden
   (`packages/atif-embed/src/atif_embed/infrastructure/corpus_text_rows.py:275`).

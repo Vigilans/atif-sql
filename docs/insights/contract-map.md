@@ -155,7 +155,7 @@ write side. Any layout change starts there and then greps the reader modules nam
 
 **Consumers:**
 
-- `packages/atif-cli/src/atif_cli/app.py:2944-2996`: the `schema` command reads `VIEW_SCHEMA`,
+- `packages/atif-cli/src/atif_cli/app.py:2956-3008`: the `schema` command reads `VIEW_SCHEMA`,
   `MACRO_SIGNATURES`, `ANALYTICS_VIEW_SCHEMA`, and `ANALYTICS_MACRO_SIGNATURES`, tags each object
   with its `requires` value, and answers with no DuckDB connection.
 - `packages/atif-duck/src/atif_duck/domain/examples.py:42-51`: the examples generator imports every
@@ -212,7 +212,7 @@ MACRO_SIGNATURES: dict[str, tuple[str, ...]] = {
   `SELECT * FROM name(args)` for a member and `SELECT name(args)` otherwise, so a macro whose DDL
   gains or loses `AS TABLE` breaks every derived example, pinned by the regex test at
   `packages/atif-duck/tests/test_examples.py:229`.
-- **The catalog is answerable without a corpus.** `packages/atif-cli/src/atif_cli/app.py:2953-2955` states the sub-50 ms,
+- **The catalog is answerable without a corpus.** `packages/atif-cli/src/atif_cli/app.py:2965-2967` states the sub-50 ms,
   no-DuckDB-bind guarantee the `schema` command rests on; a runtime `DESCRIBE` would violate it.
 - **The raw readers are deliberately NOT in `VIEW_NAMES`** (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:145-146`), so a
   consumer enumerating `VIEW_NAMES` does not see `v_raw_trajectories` and friends.
@@ -481,13 +481,13 @@ editing `packages/atif-duck/src/atif_duck/domain/raw_readers.py:62-72` in the sa
 
 **Consumers:**
 
-- `packages/atif-embed/src/atif_embed/application/embed.py:37`: imports every one of them; annotated at
-  `packages/atif-embed/src/atif_embed/application/embed.py:48-49` and `packages/atif-embed/src/atif_embed/application/embed.py:67-69`.
-- `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:285`: the Cohere
-  `EmbeddingProvider` adapter (the default); `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:193`
+- `packages/atif-embed/src/atif_embed/application/embed.py:38`: imports every one of them; annotated at
+  `packages/atif-embed/src/atif_embed/application/embed.py:49-50` and `packages/atif-embed/src/atif_embed/application/embed.py:68-70`.
+- `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:286`: the Cohere
+  `EmbeddingProvider` adapter (the default); `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:194`
   is the local EmbeddingGemma one, and `packages/atif-embed/src/atif_embed/infrastructure/providers.py:19`
   picks between them.
-- `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:597`: the `VectorStorePort`
+- `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:600`: the `VectorStorePort`
   adapter.
 - `packages/atif-embed/src/atif_embed/infrastructure/corpus_text_rows.py:275`: the `TextRowsPort`
   adapter over the corpus files; `packages/atif-embed/src/atif_embed/infrastructure/lake_text_rows.py:89`
@@ -531,15 +531,15 @@ class TextRowsPort(Protocol):
 **Assumptions consumers make:**
 
 - **`embed_documents` returns one slot per input text in input order, and the caller enforces it.**
-  `packages/atif-embed/src/atif_embed/application/embed.py:207` zips with `strict=True`, so a provider returning a different length raises
+  `packages/atif-embed/src/atif_embed/application/embed.py:209` zips with `strict=True`, so a provider returning a different length raises
   `ValueError` instead of misattributing vectors to texts.
 - **A `None` slot means "not embedded this run", not "failed the run".** The port documents bounded
-  loss at `packages/atif-embed/src/atif_embed/domain/ports.py:53-56`; `packages/atif-embed/src/atif_embed/application/embed.py:205-211` filters the `None`s, counts them as skipped, and
+  loss at `packages/atif-embed/src/atif_embed/domain/ports.py:53-56`; `packages/atif-embed/src/atif_embed/application/embed.py:207-213` filters the `None`s, counts them as skipped, and
   leaves those uuids for the next pass.
-- **The store's `(model, dim)` stamp is checked BEFORE any append**, `packages/atif-embed/src/atif_embed/application/embed.py:182-190`, using the
+- **The store's `(model, dim)` stamp is checked BEFORE any append**, `packages/atif-embed/src/atif_embed/application/embed.py:184-192`, using the
   identity `table_identity()` returns; `None` there means empty and any provider may claim it.
 - **`add_chunk` accepts a polars frame with a fixed-size `pl.Array`, not a `pl.List`.**
-  The schema is built at `packages/atif-embed/src/atif_embed/application/embed.py:231-250` and the reason is stated at `packages/atif-embed/src/atif_embed/application/embed.py:221-224`: a variable-size
+  The schema is built at `packages/atif-embed/src/atif_embed/application/embed.py:238-257` and the reason is stated at `packages/atif-embed/src/atif_embed/application/embed.py:228-231`: a variable-size
   list is rejected by Lance for indexing.
 - **`iter_unembedded`'s laziness bounds only the CALLER's residency.** The port says so explicitly
   at `packages/atif-embed/src/atif_embed/domain/ports.py:113-116`: peak resident text inside an implementation is each adapter's own
@@ -548,11 +548,11 @@ class TextRowsPort(Protocol):
 - **Staleness is decided by hash, not by uuid presence.** A uuid under a different `text_hash` is
   yielded with `replaces_existing=True` (`packages/atif-embed/src/atif_embed/domain/ports.py:108-111`), and the caller must delete before
   appending or the uuid fans out to two vectors
-  (`packages/atif-embed/src/atif_embed/application/embed.py:219-226`).
+  (`packages/atif-embed/src/atif_embed/application/embed.py:221-233`).
 - **The CLI injects only the text-rows port.** `packages/atif-cli/src/atif_cli/app.py:2474-2480` calls
   `run_backfill` with `corpus_root`, `settings`, `text_rows` (`DuckDbTextRows`, wrapped in
   `LakeTextRows` unless `--no-lake` is passed), `limit`, and `dry_run`; the use case constructs the
-  default store and embedder itself under deferred imports (`packages/atif-embed/src/atif_embed/application/embed.py:114-117`, `packages/atif-embed/src/atif_embed/application/embed.py:173-176`),
+  default store and embedder itself under deferred imports (`packages/atif-embed/src/atif_embed/application/embed.py:115-118`, `packages/atif-embed/src/atif_embed/application/embed.py:175-178`),
   and the embedder only after the dry-run return, so a dry run never loads boto3 or torch.
 
 - **Each file-path adapter is bound to its Protocol by a test**, as `RealConverter` is to
@@ -561,8 +561,8 @@ class TextRowsPort(Protocol):
   sweep the Protocol's members, and `packages/atif-embed/tests/test_gemma_local.py:146` does the
   same for the Gemma embedder. Inside `run_backfill` each default is assigned to a parameter
   already annotated with the port
-  (`packages/atif-embed/src/atif_embed/application/embed.py:116-124` against the
-  annotations at `packages/atif-embed/src/atif_embed/application/embed.py:67-69`), and
+  (`packages/atif-embed/src/atif_embed/application/embed.py:117-125` against the
+  annotations at `packages/atif-embed/src/atif_embed/application/embed.py:68-70`), and
   `build_embedder` returns both adapters under an `EmbeddingProvider` annotation; ty and pyright
   check those too. `LakeTextRows` has no member sweep: its one static link is a test passing it as
   `run_backfill`'s `text_rows` argument
@@ -570,11 +570,11 @@ class TextRowsPort(Protocol):
   because ty ignores argument types under `packages/*/tests/` (`pyproject.toml:458-465`). The
   CLI types its own `text_rows` as `Any`.
 
-**Drift risk:** `dimension` is read once per run and stamped on every row (`packages/atif-embed/src/atif_embed/application/embed.py:178`), so
+**Drift risk:** `dimension` is read once per run and stamped on every row (`packages/atif-embed/src/atif_embed/application/embed.py:180`), so
 a provider whose width depends on the input rather than on configuration would write a store whose
 rows disagree with their own `dim` column. Mitigation: `dimension` is a property fixed at adapter
-construction from settings: `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:305-308` reads it from
-`packages/atif-embed/src/atif_embed/infrastructure/settings.py:148-152`, never from a response.
+construction from settings: `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:306-309` reads it from
+`packages/atif-embed/src/atif_embed/infrastructure/settings.py:172-177`, never from a response.
 
 ## `ConverterPort` and `ConversionOutput`
 
@@ -735,7 +735,7 @@ attribute the field by module path, and read the producer docstring
 
 **Consumers:**
 
-- `packages/atif-embed/src/atif_embed/application/embed.py:182-190`: the WRITE path calls
+- `packages/atif-embed/src/atif_embed/application/embed.py:184-192`: the WRITE path calls
   `ensure_store_matches` before appending.
 - `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1793-1808`: the READ/bind path calls
   it before binding `message_embeddings` (guard-before-bind).
@@ -964,15 +964,15 @@ rather than skipping a file that no longer contains the current version; the gua
 - **The retryable Bedrock error codes, declared twice**: `RETRY_CODES` at
   `packages/atif-models/src/atif_models/infrastructure/bedrock_common.py:27-42`, which both LLM
   adapters retry on through `is_retryable` (`:66-73`), and its twin at
-  `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:56-72`. The two packages
+  `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:57-73`. The two packages
   can't import each other, so each suite pins its copy against the same spelled-out set
   (`packages/atif-models/tests/test_openai_provider.py:356` and
   `packages/atif-embed/tests/test_cohere_bedrock.py:442`), and each copy's comment names the other
-  (`packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:56-60`).
+  (`packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:57-61`).
 - **The `ATIF_SQL_` settings prefix**: the one env namespace across every member;
   `packages/atif-embed/src/atif_embed/infrastructure/settings.py:102` declares
   `output_dimension: int | None = None`, and an unset width takes the provider's default from
-  `packages/atif-embed/src/atif_embed/infrastructure/settings.py:43` (1024 for Cohere, 768 for
+  `packages/atif-embed/src/atif_embed/infrastructure/settings.py:41` (1024 for Cohere, 768 for
   Gemma). Cohere's 1024 is the value the static catalog hardcodes as `FLOAT[1024]`.
 - **The lean-import contract**: `pyproject.toml:230` and `pyproject.toml:245-248` record that `atif_cli.app` must not
   import duckdb, harbor, boto3, or polars at module scope, asserted in a fresh interpreter

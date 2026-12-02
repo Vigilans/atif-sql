@@ -418,7 +418,7 @@ def _create_table(conn: StoreConnection, *, dim: int) -> None:
         conn.con.execute(f"ALTER TABLE {_TABLE} ALTER COLUMN {name} SET NOT NULL;")
 
 
-def open_or_create_table(conn: StoreConnection, *, dim: int) -> None:
+def open_or_create_table(conn: StoreConnection, *, dim: int | None) -> None:
     """Make sure the embeddings table exists with the current schema.
 
     An existing table that predates a current ADDITIVE column is evolved in
@@ -433,6 +433,9 @@ def open_or_create_table(conn: StoreConnection, *, dim: int) -> None:
             # current: stamp it so the NEXT evolution keys on the number.
             write_schema_version(conn.uri)
         return
+    if dim is None:
+        msg = "Creating an embeddings table requires the first batch's vector width"
+        raise ValueError(msg)
     _create_table(conn, dim=dim)
     write_schema_version(conn.uri)
 
@@ -613,7 +616,9 @@ class LanceVectorStore:
     it's garbage-collected.
     """
 
-    def __init__(self, lance_uri: Path, *, dim: int, install_extension: bool = False) -> None:
+    def __init__(
+        self, lance_uri: Path, *, dim: int | None, install_extension: bool = False
+    ) -> None:
         self._lance_uri = lance_uri
         self._dim = dim
         self._install_extension = install_extension
@@ -662,6 +667,8 @@ class LanceVectorStore:
 
     def add_chunk(self, df: pl.DataFrame) -> None:
         """Append one embedded chunk to the table."""
+        if self._dim is None:
+            self._dim = int(df.item(0, "dim"))
         add_chunk(self._write_connection(), df)
 
     def optimize(self) -> None:

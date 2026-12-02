@@ -41,8 +41,7 @@ imports fastapi, starlette, flask, or uvicorn.
 class AnalyticsSettings(BaseSettings):
 ```
 
-Env-driven configuration for the analytics pipelines, read under the `ATIF_SQL_` prefix with `.env`
-support, carrying the corpus root and every pipeline knob. `transcript_caps()` projects the
+The `[analytics]` table configures the corpus root and pipeline settings. `transcript_caps()` projects the
 transcript caps into the frozen `TranscriptCaps` at
 `packages/atif-analytics/src/atif_analytics/domain/config.py:17-34`. With `session_text_tool_result_bodies` off, the
 default, each tool result renders as a one-line size stub and its content never reaches the model;
@@ -179,7 +178,7 @@ Maps one corpus root to a stable, human-legible directory key.
 class CorpusSettings(BaseSettings):
 ```
 
-Env-driven settings for corpus materialization, read under the `ATIF_SQL_` prefix.
+The `[corpus]` table configures materialization, including the agent and its source and corpus roots. `all_corpora: bool = False` sets the default read scope for `query` and `search`. Set it through `[corpus] all_corpora` or `ATIF_SQL_ALL_CORPORA`.
 
 `packages/atif-corpus/src/atif_corpus/infrastructure/settings.py:100-169`
 
@@ -200,10 +199,9 @@ it in the same module.
 class EmbedSettings(BaseSettings):
 ```
 
-Env-driven settings for the embedding pipeline: the provider (`cohere` or `gemma`), each provider's
-model, the output width, batch size, concurrency, and the Lance store directory.
+The `[embed]` table selects the provider (`cohere`, `gemma`, or `openai`), model, output width, batch size, concurrency, and Lance store directory. See [CLI configuration](cli.md#configuration) for file discovery and precedence.
 
-`packages/atif-embed/src/atif_embed/infrastructure/settings.py:53-184` (`EmbedSettings`)
+`packages/atif-embed/src/atif_embed/infrastructure/settings.py:52-209` (`EmbedSettings`)
 
 ### EmbeddingProviderMismatch
 
@@ -275,8 +273,7 @@ The supplied path is not a Claude Code session JSONL file.
 class LlmSettings(BaseSettings):
 ```
 
-Env-driven model selection for the LLM analytics pipelines, and the only place a Bedrock model id is
-resolved from configuration. Settings load refuses an `llm_family` outside `RUNNABLE_FAMILIES`
+The `[models]` table selects the model family and per-pipeline sizes used to resolve Bedrock model IDs. Settings load refuses an `llm_family` outside `RUNNABLE_FAMILIES`
 (`openai` and `anthropic`), the families with a wired adapter.
 
 `packages/atif-models/src/atif_models/infrastructure/settings.py:45-172`
@@ -328,7 +325,7 @@ The console-script entry point behind the `atif-sql` command; it replaces loguru
 with WARNING-and-up (`ATIF_SQL_LOG_LEVEL` widens it) so routine reads keep stderr quiet, then hands
 off to the cyclopts app and turns a cyclopts usage error into exit `64`.
 
-`packages/atif-cli/src/atif_cli/app.py:3018-3056`
+`packages/atif-cli/src/atif_cli/app.py:3030-3068`
 
 ### materialize
 
@@ -535,7 +532,7 @@ async def run_backfill(
 Discovers unembedded steps, embeds them, and appends to the Lance store; all its ports default to
 None and are constructed lazily so a dry run never loads boto3.
 
-`packages/atif-embed/src/atif_embed/application/embed.py:63-283`
+`packages/atif-embed/src/atif_embed/application/embed.py:64-291`
 
 ### scan_source_root
 

@@ -22,6 +22,10 @@ def build_embedder(settings: EmbedSettings) -> EmbeddingProvider:
         from atif_embed.infrastructure.gemma_local import EmbeddingGemmaLocalEmbedder
 
         return EmbeddingGemmaLocalEmbedder(settings)
+    if settings.embed_provider == "openai":
+        from atif_embed.infrastructure.openai_compatible import OpenAICompatibleEmbedder
+
+        return OpenAICompatibleEmbedder(settings)
     from atif_embed.infrastructure.cohere_bedrock import CohereBedrockEmbedder
 
     return CohereBedrockEmbedder(settings)

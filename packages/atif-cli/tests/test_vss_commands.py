@@ -19,7 +19,7 @@ import pytest
 from cli_fixtures import truncate_newest_manifest
 from loguru import logger
 
-from atif_cli.app import embed, query, search
+from atif_cli.app import embed, query, search, status
 from atif_cli.errors import EXIT_CODES
 from atif_cli.output import OutputFormat
 from atif_embed.infrastructure.gemma_local import load_sentence_transformer
@@ -459,3 +459,70 @@ class TestGemmaProvider:
         err = json.loads(capsys.readouterr().err)["error"]
         assert err["kind"] == "terminal_state"
         assert "--extra local" in err["message"]
+
+
+def test_openai_embed_status_search(
+    corpus: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ATIF_SQL_EMBED_PROVIDER", "openai")
+    monkeypatch.setenv("ATIF_SQL_OPENAI_BASE_URL", "http://localhost/v1")
+    monkeypatch.setenv("ATIF_SQL_OPENAI_MODEL_ID", "cli-model")
+    monkeypatch.setenv("ATIF_SQL_OUTPUT_DIMENSION", "2")
+    for key in (
+        "ATIF_SQL_LANCE_URI",
+        "ATIF_SQL_OPENAI_API_KEY_ENV",
+        "ATIF_SQL_EMBED_PROVIDER_NAME",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    inputs: list[list[str]] = []
+
+    def post(_settings: object, body: bytes) -> bytes:
+        payload = json.loads(body)
+        assert payload["model"] == "cli-model"
+        inputs.append(payload["input"])
+        return b'{"data":[{"index":0,"embedding":[1,0]}]}'
+
+    monkeypatch.setattr("atif_embed.infrastructure.openai_compatible._post", post)
+    absent_stores: list[Path] = []
+    for width in (3, 2):
+        monkeypatch.setenv("ATIF_SQL_OUTPUT_DIMENSION", str(width))
+        status(source_root=corpus / "source", corpus_root=corpus, fmt=OutputFormat.JSON)
+        report = json.loads(capsys.readouterr().out)
+        assert report["vector_search"] == "no_store"
+        absent_stores.append(Path(report["embeddings_store"]))
+    assert absent_stores[0] == absent_stores[1]
+    monkeypatch.delenv("ATIF_SQL_OUTPUT_DIMENSION")
+    embed(all_steps=True, dry_run=False, corpus_root=corpus, lake=False, fmt=OutputFormat.JSON)
+    assert json.loads(capsys.readouterr().out)["rows_processed"] == 1
+    status(source_root=corpus / "source", corpus_root=corpus, fmt=OutputFormat.JSON)
+    report = json.loads(capsys.readouterr().out)
+    assert report["vector_search"] == "ready"
+    assert report["embeddings_store_present"]
+    store = corpus / "embeddings_lance_openai"
+    assert Path(report["embeddings_store"]) == store == absent_stores[1]
+    assert store.is_dir()
+    search("matching step", corpus_root=corpus, lake=False, fmt=OutputFormat.JSON)
+    (hit,) = json.loads(capsys.readouterr().out)
+    assert hit["uuid"] == "u-1"
+    assert hit["sim"] == pytest.approx(1.0)
+    assert inputs == [[STEP_TEXT], ["matching step"]]
+
+
+def test_invalid_openai_url_keeps_credentials_out_of_cli_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ATIF_SQL_EMBED_PROVIDER", "openai")
+    monkeypatch.setenv("ATIF_SQL_OUTPUT_DIMENSION", "2")
+    monkeypatch.setenv("ATIF_SQL_OPENAI_BASE_URL", "http://user:s3cret-pass@host／bad/v1")
+    monkeypatch.delenv("ATIF_SQL_OPENAI_MODEL_ID", raising=False)
+    with pytest.raises(SystemExit) as info:
+        embed(corpus_root=tmp_path, dry_run=True, lake=False, fmt=OutputFormat.JSON)
+    assert info.value.code == EXIT_CODES["invalid_input"]
+    out, err = capsys.readouterr()
+    assert "s3cret-pass" not in out + err
+    assert "valid host/port" in json.loads(err)["error"]["message"]

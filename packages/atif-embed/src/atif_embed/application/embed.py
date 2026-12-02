@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from loguru import logger
 
 from atif_embed.domain.embedding_guard import ensure_store_matches
+from atif_embed.domain.errors import EmbeddingProviderMismatch
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -123,7 +124,8 @@ async def run_backfill(
             lance_uri, dim=settings.embedding_dim, install_extension=not dry_run
         )
 
-    plan_model = settings.expected_embedding_identity()[0]
+    plan_model, plan_dim = settings.expected_embedding_identity()
+    identity = store.table_identity()
     batch_size = settings.active_batch_size
     stored = store.get_embedded_hashes()
     pending = text_rows.iter_unembedded(corpus_root, embedded=stored, limit=limit)
@@ -151,7 +153,7 @@ async def run_backfill(
             "concurrency": settings.active_concurrency,
             "provider": settings.embed_provider,
             "model": plan_model,
-            "dim": settings.embedding_dim,
+            "dim": identity[1] if plan_dim is None and identity else plan_dim,
             "store": str(lance_uri),
             "limit": limit,
             "dry_run": True,
@@ -179,7 +181,6 @@ async def run_backfill(
 
     # Fail-loud guard: if the store was written by a different provider/model,
     # refuse to append into it (mixing vector spaces silently corrupts kNN).
-    identity = store.table_identity()
     if identity is not None:
         stored_model, stored_dim = identity
         ensure_store_matches(
@@ -188,6 +189,7 @@ async def run_backfill(
             expected_model=model_id,
             expected_dim=dim,
         )
+        dim = stored_dim
 
     total_t0 = time.monotonic()
     written = 0
@@ -217,6 +219,11 @@ async def run_backfill(
         )
 
         if embedded:
+            if dim is None:
+                dim = len(embedded[0][1])
+            if any(len(vector) != dim for _, vector in embedded):
+                msg = f"Returned embedding width differs from the store or batch dimension {dim}"
+                raise EmbeddingProviderMismatch(msg)
             # Replace before append: a stale row under the same uuid would
             # otherwise sit beside the new vector and fan the kNN join out
             # across both.
@@ -264,7 +271,8 @@ async def run_backfill(
     # Final compaction on the way out, so the next run starts from few
     # fragments and the old versions this run made don't outlive the
     # retention window.
-    store.optimize()
+    if written:
+        store.optimize()
 
     # A watermark may only move past rows that are all stored: a failed row
     # has to be found again next run, and a run cut short by --limit never
@@ -287,7 +295,7 @@ def embed_query(text: str, *, settings: EmbedSettings) -> list[float]:
     """Embed a single query string for nearest-neighbor search.
 
     Thin shim over the selected provider (imported lazily): returns a float
-    query vector of length ``settings.embedding_dim``. Cohere forces ``float``
+    query vector at the provider’s output width. Cohere forces ``float``
     for queries even when documents were stored int8; EmbeddingGemma 2 embeds
     under its ``SearchQuery`` prompt.
     """

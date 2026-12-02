@@ -110,7 +110,7 @@ on import-site count, then on the member's own src line count, descending.
 | pyarrow | atif-duck | `packages/atif-duck/pyproject.toml:30` | `packages/atif-duck/src/atif_duck/infrastructure/columnar.py:320` |
 | anyio | atif-models | `packages/atif-models/pyproject.toml:23` | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:30` |
 | cyclopts | atif-cli | `packages/atif-cli/pyproject.toml:37` | `packages/atif-cli/src/atif_cli/app.py:70` |
-| boto3 | atif-embed | `packages/atif-embed/pyproject.toml:20` | `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:136` |
+| boto3 | atif-embed | `packages/atif-embed/pyproject.toml:20` | `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:137` |
 | anthropic | atif-models | `packages/atif-models/pyproject.toml:22` | `packages/atif-models/src/atif_models/infrastructure/anthropic_bedrock.py:51` |
 
 What the drawn edge deliberately compresses:
@@ -153,7 +153,7 @@ libraries.
 Every storage engine in the graph is embedded, so no server node belongs here either: duckdb runs
 in-process (`packages/atif-duck/pyproject.toml:20`) and the vector store is local Lance files
 that atif-embed writes through DuckDB's lance extension (`packages/atif-embed/pyproject.toml:21`). The only edge that leaves the machine is boto3 to Amazon
-Bedrock, from `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:136` and
+Bedrock, from `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:137` and
 `packages/atif-models/src/atif_models/infrastructure/bedrock_common.py:14`, where both atif-models
 adapters build their client. The anthropic distribution adds no edge of its own: atif-models imports
 only its `transform_schema`, a local schema mapping

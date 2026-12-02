@@ -1,7 +1,6 @@
 # atif-embed
 
-Embedding pipeline for the atif-sql workspace: two embedders behind one
-port (Cohere Embed v4 on Bedrock, or EmbeddingGemma 2 on this machine), a
+The atif-sql embedding pipeline combines a choice of embedding providers, a
 local Lance vector store written through DuckDB's lance extension, and the
 backfill use case that discovers and embeds corpus steps with no current
 embedding.
@@ -11,13 +10,28 @@ embedding.
 `ATIF_SQL_EMBED_PROVIDER` selects one, and `providers.build_embedder` is the
 only place that names a concrete adapter.
 
-| | `cohere` (default) | `gemma` |
-| --- | --- | --- |
-| Model | `global.cohere.embed-v4:0` on Bedrock | `google/embeddinggemma-2`, text-only, pinned revision |
-| Where it runs | Amazon Bedrock, billed | this machine, free, after a 1.5 GB download |
-| Widths (`ATIF_SQL_OUTPUT_DIMENSION`) | 1024 (default), 256, 512, 1536 | 768 (default), 512, 256, 128 |
-| Default store | `<corpus_root>/embeddings_lance` | `<corpus_root>/embeddings_lance_gemma` |
-| Install | always | the `local` extra (torch, transformers, sentence-transformers, torchvision, pillow) |
+| | `cohere` (default) | `gemma` | `openai` |
+| --- | --- | --- | --- |
+| Model | `global.cohere.embed-v4:0` on Bedrock | `google/embeddinggemma-2`, text-only, pinned revision | `text-embedding-3-small` by default |
+| Where it runs | Amazon Bedrock, billed | this machine, free, after a 1.5 GB download | OpenAI-compatible HTTP or HTTPS endpoint |
+| Widths (`ATIF_SQL_OUTPUT_DIMENSION`) | 1024 (default), 256, 512, 1536 | 768 (default), 512, 256, 128 | 1 to 8192, defaults to the endpoint’s width |
+| Default store under the corpus root | `embeddings_lance` | `embeddings_lance_gemma` | `embeddings_lance_openai` |
+| Install | always | the `local` extra (torch, transformers, sentence-transformers, torchvision, pillow) | always |
+
+The OpenAI provider defaults to `https://api.openai.com/v1`. For a local server, put its URL and model in `$XDG_CONFIG_HOME/atif-sql/config.toml` (`~/.config/atif-sql/config.toml` by default), or set `ATIF_SQL_CONFIG` to another file. Environment variables and `.env` override TOML values.
+
+```toml
+[embed]
+embed_provider = "openai"
+openai_base_url = "http://127.0.0.1:8000/v1"
+openai_model_id = "wemm-embedding-2b"
+embed_provider_name = "wemm"
+openai_api_key_env = ""
+```
+
+This configuration stores vectors in `embeddings_lance_wemm`. The name selects a store for any provider. Choose distinct names for deployments with different vector spaces. Each OpenAI row records `openai:<model-id>` and its width. Backfill checks both against the existing store.
+
+Leave `output_dimension` unset to use the endpoint’s native width. The first response supplies the table width. Set `output_dimension` to request a specific width with the `dimensions` field. The provider reads its bearer token from `OPENAI_API_KEY` at request time. Set `openai_api_key_env` to choose another variable or to an empty string for an unauthenticated server. Missing and empty tokens also leave the request unauthenticated.
 
 The Gemma adapter loads the model lazily, once, through sentence-transformers
 with the vision and audio encoders dropped. Documents embed under the model's
@@ -47,7 +61,8 @@ atif_embed/
                          int8 docs / float queries, 50K clip, truncate RIGHT)
     gemma_local.py       EmbeddingGemma 2 adapter (text-only, pinned revision,
                          Document / SearchQuery prompts, bf16 or fp32)
-    providers.py         build_embedder — the adapter the settings select
+    openai_compatible.py OpenAI-compatible HTTP embedding adapter
+    providers.py         build_embedder selects the configured adapter
     lance_extension.py   load (and on a real run, install) DuckDB's lance extension
     lance_store.py       Lance embeddings table, written as DuckDB SQL
     corpus_text_rows.py  DuckDbTextRows — TextRowsPort over the contract corpus
@@ -119,9 +134,7 @@ implements it over atif-duck's `infrastructure.lake_steps`, and
 
 ## Store contract
 
-Lance table `embeddings` at `ATIF_SQL_LANCE_URI`
-(default `<corpus_root>/embeddings_lance` for Cohere and
-`<corpus_root>/embeddings_lance_gemma` for Gemma), every column non-null:
+The `embeddings` table lives in the provider's default store or at `ATIF_SQL_LANCE_URI` when set. Every column is non-null.
 
 | column      | type                  |
 |-------------|-----------------------|

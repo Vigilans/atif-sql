@@ -241,7 +241,7 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:2335`
 2. Resolve the Lance URI from `EmbedSettings`, defaulting to
    `<corpus_root>/embeddings_lance` (`<corpus_root>/embeddings_lance_gemma`
    under the `gemma` provider)
-   (`packages/atif-embed/src/atif_embed/infrastructure/settings.py:171`).
+   (`packages/atif-embed/src/atif_embed/infrastructure/settings.py:196`).
 3. Read the store's uuid-to-text-hash map once, then stream candidates whose
    hash is absent or stale through `TextRowsPort`; the staleness comparison
    happens before the limit cap so `--limit N` always makes N rows of progress
@@ -259,33 +259,33 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:2335`
    of failing, so without the check the store would read as empty, the
    whole corpus would go to the embedder, and the write would then fail on
    the dataset already there
-   (`packages/atif-embed/src/atif_embed/application/embed.py:128`,
+   (`packages/atif-embed/src/atif_embed/application/embed.py:130`,
    `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:320-328`).
 4. Under `--dry-run`, count candidates and return the plan dict, returning
    before boto3 is ever imported:
-   `packages/atif-embed/src/atif_embed/application/embed.py:131`.
+   `packages/atif-embed/src/atif_embed/application/embed.py:133`.
 5. Build the provider `ATIF_SQL_EMBED_PROVIDER` selects once (Cohere on
    Bedrock by default, or EmbeddingGemma 2 on this machine), then refuse to append when the
    store's stamped model and dimension differ from the live embedder's, because
-   mixing vector spaces corrupts kNN silently (`:176-190`,
+   mixing vector spaces corrupts kNN silently (`:178-192`,
    `packages/atif-embed/src/atif_embed/domain/embedding_guard.py:38`).
 6. Per chunk, a multiple of the batch size so a checkpoint boundary never
    splits a provider batch: embed the texts and drop rows the provider failed,
    leaving them pending for the next run
-   (`packages/atif-embed/src/atif_embed/application/embed.py:160`,
-   `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:310`).
+   (`packages/atif-embed/src/atif_embed/application/embed.py:162`,
+   `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:311`).
 7. Delete stale rows under the same uuid before appending the fixed-size
    float32 array frame, so text that changed cannot leave two rows fanning the
-   kNN join out: `packages/atif-embed/src/atif_embed/application/embed.py:220-225`,
-   `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:659`.
+   kNN join out: `packages/atif-embed/src/atif_embed/application/embed.py:227-232`,
+   `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:664`.
 8. Compact every eight chunks to bound fragment count, and once more on the
    way out. Each compaction is `OPTIMIZE` and then `VACUUM LANCE`, which drops
    the versions created more than an hour ago. VACUUM runs even when OPTIMIZE
    fails, so a stretch of commit conflicts can't let old versions pile up;
    either failure is a warning, and the next run tries again. No vector index is built, because `search`
    ranks by an exact scan:
-   `packages/atif-embed/src/atif_embed/application/embed.py:258`,
-   `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:486`.
+   `packages/atif-embed/src/atif_embed/application/embed.py:265`,
+   `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:489`.
 9. When no row failed, hand the store's row count to `TextRowsPort.commit`:
    the lake reader moves its watermark to the snapshot it read, unless the
    run stopped at `--limit` (`packages/atif-embed/src/atif_embed/application/embed.py`).
@@ -307,9 +307,9 @@ deletes) the ones no step names (`packages/atif-embed/src/atif_embed/application
 Entry point: `packages/atif-cli/src/atif_cli/app.py:1482`
 
 1. Short-circuit `--examples` to the examples listing without opening DuckDB;
-   a missing statement emits a classified parse error and exits 64 (`:1615-1629`).
+   a missing statement emits a classified parse error and exits 64 (`:1614-1628`).
 2. Resolve the corpus root and the expected embedder identity, then open an
-   in-memory DuckDB connection (`:1650-1664`).
+   in-memory DuckDB connection (`:1649-1663`).
 3. Attach the lake when it exists, its schema is current, and it holds the
    corpus: every raw relation is then a view over the lake's tables scoped to
    that corpus, and nothing loads before the statement runs
@@ -357,8 +357,8 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:1482`
 Entry point: `packages/atif-cli/src/atif_cli/app.py:2565`
 
 1. Resolve the corpus root, the Lance URI, and the expected model and
-   dimension from `EmbedSettings` (`:2656-2671`,
-   `packages/atif-embed/src/atif_embed/infrastructure/settings.py:177`).
+   dimension from `EmbedSettings` (`:2657-2672`,
+   `packages/atif-embed/src/atif_embed/infrastructure/settings.py:202`).
 2. Attach the lake as `query` does (or fall back to the per-session
    artifacts with a warning), then register the full catalog on a fresh
    in-memory connection; a registration failure or a provider mismatch leaves
@@ -369,29 +369,29 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:2565`
    over each corpus's store (`register_vss_stores`).
 3. Count `message_embeddings` before embedding anything: an empty or absent store exits 2 with the
    backfill hint instead of returning an empty result that reads like "no
-   matches" (`packages/atif-cli/src/atif_cli/app.py:2702`). A store on disk
+   matches" (`packages/atif-cli/src/atif_cli/app.py:2703`). A store on disk
    that no installed lance extension can read exits 78 before the count
-   (`:2687-2700`). When the count is 0, a store directory whose Lance
+   (`:2688-2701`). When the count is 0, a store directory whose Lance
    dataset the extension can't open exits 78 too, naming the store,
    because it binds as an empty table and embedding into it can't help
-   (`:2702-2720`).
+   (`:2704-2721`).
 4. Embed the query text with the selected provider: Cohere `search_query`
    float mode by default (Cohere forces float for queries even when documents
    were stored int8), or EmbeddingGemma 2's `SearchQuery` prompt:
-   `packages/atif-embed/src/atif_embed/application/embed.py:286`,
-   `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:401`.
+   `packages/atif-embed/src/atif_embed/application/embed.py:294`,
+   `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:402`.
 5. Bind the query vector, the optional session filter, and `k` as parameters
-   rather than interpolating them: `packages/atif-cli/src/atif_cli/app.py:2792-2795`.
+   rather than interpolating them: `packages/atif-cli/src/atif_cli/app.py:2804-2807`.
 6. Order by `array_cosine_distance` ascending with a `LIMIT`, which DuckDB runs
    as an exact top-k over a full scan of the Lance table (no vector index is
    read); cosine is the only magnitude-invariant choice against int8-cast
-   document vectors whose magnitudes run into the thousands (`:2774`).
+   document vectors whose magnitudes run into the thousands (`:2786`).
 7. Join back to `steps` on the first entry of `source_uuids` for a
    200-character snippet, selecting cosine similarity as the reported score
-   (`:2766-2772`).
+   (`:2778-2784`).
 8. Emit uuid, session id, snippet, and similarity (plus `corpus` under
    `--all-corpora`); a DuckDB error classifies to
-   its own exit code (`:2744-2748`,
+   its own exit code (`:2756-2760`,
    `packages/atif-cli/src/atif_cli/output.py:132`).
 
 ### Related
@@ -418,7 +418,7 @@ Entry point: `scripts/atif-sql-refresh.sh:195`
 4. Resolve the corpus list (the primary config directory first, then each
    `ATIF_SQL_EXTRA_CONFIG_DIRS` entry) and export both `CLAUDE_CONFIG_DIR` and
    `ATIF_SQL_SOURCE_ROOT` per corpus so the source root and the corpus slug
-   stay coherent (`:285-295`, `:592-593`).
+   stay coherent (`:285-295`, `:594-595`).
 5. Resolve the CLI through the override, then a user install, then the
    workspace venv script, and take a nonblocking per-lane `flock`: a busy lane
    skips this tick rather than queueing behind it (`:302-308`, `:314-320`).
@@ -429,13 +429,12 @@ Entry point: `scripts/atif-sql-refresh.sh:195`
    piggyback, or
    `analyze --no-dry-run --llm-only --max-sessions 1000000 --max-cost-usd 1000000`,
    the only spending line in the file, with both caps set out of reach on
-   purpose (`:485`, `:539`). The `materialize` lane then runs one extra
+   purpose (`:491`, `:539`). The `materialize` lane then runs one extra
    `materialize --agent codex` pass over the Codex transcripts, with no embed
-   piggyback (`:546`).
+   piggyback (`:548`).
 8. On embed exit 78, write a terminal marker keyed on the store path and its
-   mtime and suppress further embeds for that corpus until the mtime changes;
-   every other nonzero exit stays transient and retries next tick (`:489-494`,
-   `:471-481`).
+   mtime. Suppress further embeds for that corpus while both still match.
+   Every other nonzero exit retries next tick (`:489-502`, `:477-486`).
 9. The `compact` lane runs `atif-sql lake compact --memory-limit 2GiB` once
    (not per corpus; `ATIF_SQL_REFRESH_COMPACT_MEMORY_LIMIT` changes the
    budget) under a 4G scope, after taking the materialize lane's lock too (waiting up to
@@ -455,7 +454,7 @@ Entry point: `scripts/atif-sql-refresh.sh:195`
 
 - `scripts/atif-sql-refresh-selftest.sh:130`
 - `scripts/atif-sql-refresh-selftest.sh:143`
-- `scripts/atif-sql-refresh-selftest.sh:663`
+- `scripts/atif-sql-refresh-selftest.sh:675`
 - `packages/atif-cli/src/atif_cli/cron.py:47`
 - `packages/atif-cli/src/atif_cli/app.py:108`
 
@@ -466,11 +465,11 @@ Entry point: `scripts/atif-sql-refresh.sh:195`
   `materialize` would build, generation staleness included, without converting anything, so its stale,
   up-to-date, and live counts are exactly what a pass would do
   (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1521`).
-- examples: entry at `packages/atif-cli/src/atif_cli/app.py:2821`. Derives one
+- examples: entry at `packages/atif-cli/src/atif_cli/app.py:2833`. Derives one
   runnable example per view and macro from the static catalog and filters by
   `--category` and `--requires`; an unknown value exits 64
   (`packages/atif-duck/src/atif_duck/domain/examples.py:203`).
-- schema: entry at `packages/atif-cli/src/atif_cli/app.py:2944`. Dumps the
+- schema: entry at `packages/atif-cli/src/atif_cli/app.py:2956`. Dumps the
   core and analytics view schemas and macro signatures, each with its
   `requires` value, from the static catalog with no DuckDB import and no
   connection (`packages/atif-duck/src/atif_duck/domain/catalog.py:59`).
@@ -480,7 +479,7 @@ Entry point: `scripts/atif-sql-refresh.sh:195`
 - cron status: entry at `packages/atif-cli/src/atif_cli/cron.py:207`. Probes
   each lane's flock nonblocking, so the probe perturbs nothing, and parses the
   last completion and last skip per lane out of the refresh log (`:133`, `:97`).
-- main: entry at `packages/atif-cli/src/atif_cli/app.py:3018`. Replaces
+- main: entry at `packages/atif-cli/src/atif_cli/app.py:3030`. Replaces
   loguru's default DEBUG sink with WARNING-and-up (`ATIF_SQL_LOG_LEVEL` widens
   it) so routine reads keep stderr quiet, then hands control to cyclopts.
 

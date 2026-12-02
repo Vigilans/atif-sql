@@ -42,6 +42,7 @@ from atif_embed.domain.errors import (
     EmbeddingResponseInvalid,
 )
 from atif_embed.domain.text_stamp import MAX_EMBEDDABLE_CHARS, clip_text
+from atif_embed.infrastructure.settings import DEFAULT_DIMENSION
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -220,7 +221,7 @@ class EmbeddingGemmaLocalEmbedder:
     @property
     def dimension(self) -> int:
         """The Matryoshka width every vector is truncated to (768, 512, 256 or 128)."""
-        return self._settings.embedding_dim
+        return self._settings.output_dimension or DEFAULT_DIMENSION["gemma"]
 
     def _loaded(self) -> Any:
         """The model, loaded on first use and shared by every later call."""
