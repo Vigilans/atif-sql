@@ -79,9 +79,10 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:883`
 
 Entry point: `packages/atif-cli/src/atif_cli/app.py:695`
 
-1. Reject a path that is not an existing `.jsonl` file before the fingerprint
-   snapshot reads anything, which the CLI maps to exit 64:
-   `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:71-73`.
+1. Reject a path that is not an existing `.jsonl` file (or `.jsonl.zst` for a
+   Codex rollout) before the fingerprint snapshot reads anything, which the CLI
+   maps to exit 64:
+   `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:75-78`.
 2. Read every source file once: the main transcript and each discovered
    side-file under `<stem>/`, workflow-nested ones included. Each file is
    stat'ed, then streamed through a sha256 digest into the JSON parser, so the

@@ -27,7 +27,7 @@ per run, per pipeline) is stated per row.
 
 | Rule | Domain | Citation | Failure mode |
 | --- | --- | --- | --- |
-| A session path must end in `.jsonl` AND be an existing file | Conversion | `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:71-73` | raise `InvalidSessionInput`; CLI exits 64 |
+| A session path must end in `.jsonl` (or `.jsonl.zst` for Codex) AND be an existing file | Conversion | `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:75-78` | raise `InvalidSessionInput`; CLI exits 64 |
 | Production code imports nothing from harbor or litellm (the ATIF data classes and the validator are vendored in `packages/atif-converter/src/atif_converter/domain/atif/`) | Conversion | `packages/atif-converter/tests/test_dev_only_imports_guard.py`; the conversion itself is ours at `packages/atif-converter/src/atif_converter/domain/claude_code_conversion.py:1009` and `packages/atif-converter/src/atif_converter/domain/codex_conversion.py:924` | the `ast` guard fails the suite on any `harbor` or `litellm` import in any member's `src/` |
 | The converter must return a trajectory for the session | Conversion | `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:121-123` | raise `EmptySessionError`; CLI exits 2 |
 | The trajectory must pass the vendored ATIF `TrajectoryValidator` AFTER enrichment mutates `extra` | Conversion | `packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:81`, `packages/atif-converter/src/atif_converter/application/convert_and_audit.py:289` | `validation_errors` is non-empty; the materialize adapter raises `TrajectoryValidationError` |
