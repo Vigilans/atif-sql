@@ -63,7 +63,6 @@ def clear_embedding_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
 @pytest.fixture
 def endpoint(monkeypatch: pytest.MonkeyPatch) -> Iterator[Endpoint]:
     monkeypatch.setenv("no_proxy", "127.0.0.1")
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     endpoint = Endpoint()
 
     class Handler(BaseHTTPRequestHandler):
@@ -131,7 +130,7 @@ def test_offline_identity_from_env_and_explicit_fields(monkeypatch: pytest.Monke
         {"output_dimension": 0},
         {"output_dimension": 8193},
         {"openai_model_id": " "},
-        {"openai_api_key_env": "not-a-name"},
+        {"openai_api_key": "bad secret\n"},
     ],
 )
 def test_invalid_configuration(overrides: dict[str, Any]) -> None:
@@ -153,7 +152,7 @@ def test_invalid_authority_has_credential_safe_error(authority: str) -> None:
 def test_openai_defaults_and_named_store_paths(tmp_path: Path) -> None:
     settings = _settings()
     assert settings.openai_base_url == "https://api.openai.com/v1"
-    assert settings.openai_api_key_env == "OPENAI_API_KEY"
+    assert settings.openai_api_key is None
     assert settings.expected_embedding_identity() == ("openai:text-embedding-3-small", None)
     assert settings.resolve_lance_uri(tmp_path) == tmp_path / "embeddings_lance_openai"
     for provider in ("cohere", "gemma", "openai"):
@@ -184,11 +183,18 @@ def test_wire_batch_order_and_clipping(endpoint: Endpoint) -> None:
         }
 
 
-def test_query_auth_at_request_time(endpoint: Endpoint, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ATIF_SQL_OPENAI_API_KEY_ENV", "LOCAL_EMBED_TOKEN")
-    settings = endpoint.settings(output_dimension=2)
+def test_query_auth_from_env_and_toml(
+    endpoint: Endpoint, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     token = "synthetic-test-value"
-    monkeypatch.setenv("LOCAL_EMBED_TOKEN", token)
+    config = tmp_path / "config.toml"
+    config.write_text(
+        f'[embed]\nembed_provider = "openai"\nopenai_base_url = "{endpoint.base}"\n'
+        f'openai_model_id = "wemm-embedding-2b"\nopenai_api_key = "{token}"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ATIF_SQL_CONFIG", str(config))
+    settings = EmbedSettings(output_dimension=2)
     assert embed_query("query", settings=settings) == [5, 0.5]
     _, auth, body = endpoint.requests[-1]
     assert auth == f"Bearer {token}"
@@ -199,9 +205,10 @@ def test_query_auth_at_request_time(endpoint: Endpoint, monkeypatch: pytest.Monk
         embed_query("query", settings=settings)
     assert token not in str(info.value)
     assert len(endpoint.requests) == 2
-    monkeypatch.delenv("LOCAL_EMBED_TOKEN")
-    embed_query("query", settings=settings)
-    assert endpoint.requests[-1][1] is None
+    override = "env-override-value"
+    monkeypatch.setenv("ATIF_SQL_OPENAI_API_KEY", override)
+    embed_query("query", settings=EmbedSettings(output_dimension=2))
+    assert endpoint.requests[-1][1] == f"Bearer {override}"
 
 
 @pytest.mark.parametrize("status", [429, 503])
@@ -328,14 +335,14 @@ def test_native_query_width_bounds(endpoint: Endpoint, width: int) -> None:
         embed_query("query", settings=endpoint.settings())
 
 
-def test_optional_default_authorization(
+def test_optional_authorization_ignores_ambient_openai_env(
     endpoint: Endpoint, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-test-value")
+    monkeypatch.setenv("OPENAI_API_KEY", "ambient-host-value")
     embed_query("query", settings=endpoint.settings())
-    assert endpoint.requests[-1][1] == "Bearer synthetic-test-value"
-    embed_query("query", settings=endpoint.settings(openai_api_key_env=""))
     assert endpoint.requests[-1][1] is None
-    monkeypatch.setenv("OPENAI_API_KEY", "")
+    embed_query("query", settings=endpoint.settings(openai_api_key=""))
+    assert endpoint.requests[-1][1] is None
+    monkeypatch.setenv("ATIF_SQL_OPENAI_API_KEY", "")
     embed_query("query", settings=endpoint.settings())
     assert endpoint.requests[-1][1] is None

@@ -7,7 +7,6 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import os
 from array import array
 from http.client import HTTPException, IncompleteRead
 from typing import TYPE_CHECKING, override
@@ -71,8 +70,10 @@ def _post(settings: EmbedSettings, body: bytes) -> bytes:
         data=body,
         headers={"Content-Type": "application/json"},
     )
-    if settings.openai_api_key_env and (token := os.environ.get(settings.openai_api_key_env)):
-        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    if settings.openai_api_key is not None:
+        request.add_unredirected_header(
+            "Authorization", f"Bearer {settings.openai_api_key.get_secret_value()}"
+        )
     try:
         with build_opener(_NoRedirect).open(
             request, timeout=settings.openai_timeout_seconds
