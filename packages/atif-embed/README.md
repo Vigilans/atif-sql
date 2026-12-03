@@ -26,12 +26,11 @@ embed_provider = "openai"
 openai_base_url = "http://127.0.0.1:8000/v1"
 openai_model_id = "wemm-embedding-2b"
 embed_provider_name = "wemm"
-openai_api_key_env = ""
 ```
 
 This configuration stores vectors in `embeddings_lance_wemm`. The name selects a store for any provider. Choose distinct names for deployments with different vector spaces. Each OpenAI row records `openai:<model-id>` and its width. Backfill checks both against the existing store.
 
-Leave `output_dimension` unset to use the endpoint’s native width. The first response supplies the table width. Set `output_dimension` to request a specific width with the `dimensions` field. The provider reads its bearer token from `OPENAI_API_KEY` at request time. Set `openai_api_key_env` to choose another variable or to an empty string for an unauthenticated server. Missing and empty tokens also leave the request unauthenticated.
+Leave `output_dimension` unset to use the endpoint’s native width. The first response supplies the table width. Set `output_dimension` to request a specific width with the `dimensions` field. Set `openai_api_key` (or `ATIF_SQL_OPENAI_API_KEY`) to send a bearer token; an unset or empty value sends no authorization header.
 
 The Gemma adapter loads the model lazily, once, through sentence-transformers
 with the vision and audio encoders dropped. Documents embed under the model's

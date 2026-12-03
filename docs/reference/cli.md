@@ -380,7 +380,7 @@ Embed pending corpus steps and append their vectors to the selected provider's L
 
 - `cohere` (the default) sends step text to Cohere Embed v4 on Bedrock, which bills the AWS account, and writes `<corpus_root>/embeddings_lance` at 1024 dimensions (256, 512, or 1536 with `ATIF_SQL_OUTPUT_DIMENSION`).
 - `gemma` runs `google/embeddinggemma-2` text-only on this machine at a pinned revision, free, and writes `<corpus_root>/embeddings_lance_gemma` at 768 dimensions (512, 256, or 128 with `ATIF_SQL_OUTPUT_DIMENSION`). It needs the `local` extra and downloads about 1.5 GB into the Hugging Face cache on first use; `HF_HUB_OFFLINE=1` keeps later runs off the network. `ATIF_SQL_GEMMA_DEVICE` (`auto`, `cpu`, `cuda`, `mps`) and `ATIF_SQL_GEMMA_BATCH_SIZE` (default 32) tune it. `packages/atif-embed/src/atif_embed/infrastructure/gemma_local.py:194`
-- `openai` sends text to `ATIF_SQL_OPENAI_BASE_URL` with `ATIF_SQL_OPENAI_MODEL_ID`. Set `ATIF_SQL_OUTPUT_DIMENSION` to request a width or leave it unset to use the returned width. Set `ATIF_SQL_EMBED_PROVIDER_NAME` to choose a named store. `ATIF_SQL_OPENAI_API_KEY_ENV` names the bearer token variable and defaults to `OPENAI_API_KEY`. An empty or unset token sends no authorization header.
+- `openai` sends text to `ATIF_SQL_OPENAI_BASE_URL` with `ATIF_SQL_OPENAI_MODEL_ID`. Set `ATIF_SQL_OUTPUT_DIMENSION` to request a width or leave it unset to use the returned width. Set `ATIF_SQL_EMBED_PROVIDER_NAME` to choose a named store. `ATIF_SQL_OPENAI_API_KEY` (or `[embed] openai_api_key`) sets the bearer token. An empty or unset token sends no authorization header.
 
 Each store records its model and width. `ATIF_SQL_LANCE_URI` overrides the store path for any provider. The store refuses vectors with a different identity.
 

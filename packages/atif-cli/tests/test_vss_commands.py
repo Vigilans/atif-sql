@@ -474,7 +474,7 @@ def test_openai_embed_status_search(
     monkeypatch.setenv("ATIF_SQL_OUTPUT_DIMENSION", "2")
     for key in (
         "ATIF_SQL_LANCE_URI",
-        "ATIF_SQL_OPENAI_API_KEY_ENV",
+        "ATIF_SQL_OPENAI_API_KEY",
         "ATIF_SQL_EMBED_PROVIDER_NAME",
     ):
         monkeypatch.delenv(key, raising=False)

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal, Self, override
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -133,11 +133,25 @@ class EmbedSettings(BaseSettings, hide_input_in_errors=True):
 
     openai_base_url: str = Field(default="https://api.openai.com/v1", repr=False)
     openai_model_id: str = "text-embedding-3-small"
-    openai_api_key_env: str = Field(
-        default="OPENAI_API_KEY", pattern=r"^(?:[A-Za-z_][A-Za-z0-9_]*)?$"
-    )
+    openai_api_key: SecretStr | None = None
     openai_batch_size: int = Field(default=64, ge=1)
     openai_timeout_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+
+    @field_validator("openai_api_key")
+    @classmethod
+    def _api_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        raw = value.get_secret_value()
+        # Fold an empty env/.env entry to None so the transport omits Authorization.
+        if not raw:
+            return None
+        # Reject whitespace, CRLF, and non-ASCII here: http.client.putheader
+        # echoes the raw header value in its exception when encoding or syntax fails.
+        if any(not ("\x21" <= c <= "\x7e") for c in raw):
+            msg = "ATIF_SQL_OPENAI_API_KEY must contain only visible ASCII characters"
+            raise ValueError(msg)
+        return value
 
     @field_validator("openai_base_url")
     @classmethod
