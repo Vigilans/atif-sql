@@ -209,12 +209,14 @@ History:
   copied counts and unresolved ownership gaps.
 * 26 — Codex messages carry phase and imported tool markers. Inter-agent mail
   and opaque response items become typed system steps without ciphertext.
+* 27 — OpenClaw session metadata follows an absolute sessionFile recorded on
+  either platform when the transcript tree moves between Windows and POSIX.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-CONVERTER_SCHEMA_VERSION: Final = 26
+CONVERTER_SCHEMA_VERSION: Final = 27
 
 __all__ = ["CONVERTER_SCHEMA_VERSION"]

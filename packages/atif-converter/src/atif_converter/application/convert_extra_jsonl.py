@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 from atif_converter.domain.errors import ConversionError, EmptySessionError, InvalidSessionInput
@@ -57,7 +57,7 @@ def _session_metadata(
             if (directory / recorded).absolute() == path.absolute():
                 exact.append(entry)
             elif (
-                (recorded.is_absolute() or PureWindowsPath(filename).is_absolute())
+                (PurePosixPath(filename).is_absolute() or PureWindowsPath(filename).is_absolute())
                 and not recorded.is_relative_to(directory.absolute())
                 and recorded.as_posix().endswith("/" + relative)
             ):

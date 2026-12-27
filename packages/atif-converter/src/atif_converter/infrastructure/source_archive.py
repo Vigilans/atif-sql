@@ -96,6 +96,9 @@ class SourceArchiveWriter:
 
     def _open_member(self, relative_path: str) -> BinaryIO:
         target = self.archive_dir / f"{relative_path}{ARCHIVE_SUFFIX}"
+        if os.name == "nt":
+            # The session's raw files inherit the ACL on the new archive directory.
+            self.archive_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         target.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, _ARCHIVE_FILE_MODE)
         return os.fdopen(fd, "wb")

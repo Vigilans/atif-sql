@@ -74,11 +74,15 @@ class TestArchiveContents:
         assert _archived(tmp_path / "archive") == {codex_rollout.name: codex_rollout.read_bytes()}
         assert [f.relative_path for f in writer.files] == [codex_rollout.name]
 
-    def test_archive_files_are_owner_only(self, synthetic_session: Path, tmp_path: Path) -> None:
+    def test_archive_files_are_owner_only(
+        self, synthetic_session: Path, tmp_path: Path, assert_private: Callable[[Path, int], None]
+    ) -> None:
         writer = SourceArchiveWriter(tmp_path / "archive", base=synthetic_session.parent)
         convert_and_audit(synthetic_session, archive=writer)
-        modes = {p.stat().st_mode & 0o777 for p in (tmp_path / "archive").rglob("*.zst")}
-        assert modes == {0o600}
+        members = list((tmp_path / "archive").rglob("*.zst"))
+        assert members
+        for member in members:
+            assert_private(member, 0o600)
 
     def test_symlinks_in_the_side_dir_are_not_followed(
         self, synthetic_session: Path, tmp_path: Path

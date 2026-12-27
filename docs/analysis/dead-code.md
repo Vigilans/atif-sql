@@ -268,8 +268,8 @@ numbers follow it as plain numbers.
 - `read_codex_rollout` is called at
   `packages/atif-converter/src/atif_converter/infrastructure/codex_converter.py:79`.
 - `ARCHIVE_ZSTD_LEVEL` sets the compressor level at
-  `packages/atif-converter/src/atif_converter/infrastructure/source_archive.py:113`;
-  `ArchivedSourceFile` annotates `:87` and is constructed at `:122`.
+  `packages/atif-converter/src/atif_converter/infrastructure/source_archive.py:116`;
+  `ArchivedSourceFile` annotates `:87` and is constructed at `:125`.
 - `Compressed` is the return type of `measure_compressed` at
   `packages/atif-corpus/src/atif_corpus/infrastructure/compress_artifacts.py:114`
   and of `compress_in_place` on line 121, and is constructed at `:118` and
