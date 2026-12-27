@@ -35,7 +35,11 @@ from loguru import logger
 
 from atif_converter.domain.blobs import BlobCollector, extract_codex_blobs
 from atif_converter.domain.codex_edges import build_codex_edges, codex_edges_jsonl_lines
-from atif_converter.domain.codex_enrichment import enrich_codex_trajectory
+from atif_converter.domain.codex_enrichment import (
+    enrich_codex_trajectory,
+    mark_codex_messages,
+    project_codex_messages,
+)
 from atif_converter.domain.codex_fidelity import (
     CODEX_STRUCTURAL_GAPS,
     CodexFidelityGap,
@@ -252,8 +256,6 @@ def convert_codex_and_audit(
     blob_index = extract_codex_blobs(
         [record for record, _src in records], collector, record_keys=record_keys
     )
-    result = convert_codex_stream(stream, rollout_jsonl)
-
     census = codex_census_from_records(rollout_jsonl, records)
     events = codex_session_events(records, record_ids=record_keys, sidechain_files=sidechain_files)
     report = _loss_report(
@@ -264,10 +266,13 @@ def convert_codex_and_audit(
     )
     edges_lines = tuple(codex_edges_jsonl_lines(records, sidechain_files=sidechain_files))
     events_lines = tuple(session_events_jsonl_lines(events))
+    facts = project_codex_messages(records, record_keys)
+    result = convert_codex_stream(stream, rollout_jsonl)
     # The harbor trajectory has no other consumer, so enrich in place rather
     # than deep-copying a whole rollout's worth of steps.
     enriched = result.trajectory
     _enrich_threads(enriched, stream, record_keys)
+    mark_codex_messages(enriched, facts)
     annotate_codex_trajectory(enriched, [record for record, _src in records], blob_index)
     mark_codex_session(enriched, stream, record_keys)
     del records, loaded, events, stream

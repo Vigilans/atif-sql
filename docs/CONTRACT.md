@@ -285,6 +285,8 @@ proofs are out of scope for the workspace.
      assistant message can never be placed by matching. Tool records join on
      call_id; user and system steps are positional with a text cross-check that
      stops at the first mismatch and records enrichment_truncated_at_step.
+   - Codex step.extra.phase holds the message phase. For a bundled response, extra.codex_messages gives source_uuid, start and end (half-open character offsets into step.message), with phase and external_tool ("call" or "result") per message. A single imported tool marker lives at extra.external_tool.
+   - Inter-agent deliveries are system steps with extra.agent_message (message_type, sender, recipient, task_name, payload_available, and an optional gap). extra.encrypted_content records opaque blocks. The readable projection includes only visible text. Edges and the census retain the original item kinds.
    - Attachments and typed signals (atif_converter.domain.blobs /
      domain.result_signals), both agents: inline base64 is replaced by an
      ATIF part or a blob placeholder BEFORE conversion (see Blob store); a

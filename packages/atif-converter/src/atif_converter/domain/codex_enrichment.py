@@ -84,6 +84,8 @@ from atif_converter.domain.blobs import (
     lifted_part,
 )
 from atif_converter.domain.codex_edges import build_codex_edges
+from atif_converter.domain.codex_protocol import protocol_payload
+from atif_converter.domain.trajectory_tree import iter_steps
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -465,6 +467,65 @@ def _attribute_non_agent_messages(
         _attach(step, [record_id])
         cursor += 1
     return None, len(messages) - cursor
+
+
+@dataclass(frozen=True, slots=True)
+class MessageFacts:
+    """One source message's protocol markers and rendered length, without its body."""
+
+    tags: dict[str, Any]
+    length: int
+
+
+def project_codex_messages(
+    records: list[tuple[dict[str, Any], str]],
+    record_keys: Sequence[str],
+) -> dict[str, MessageFacts]:
+    """Prepare the conversion stream after raw edges, census and archive data have been read."""
+    facts: dict[str, MessageFacts] = {}
+    for i, ((record, source), key) in enumerate(zip(records, record_keys, strict=True)):
+        if record.get("type") != "response_item":
+            continue
+        raw = _payload(record)
+        if raw.get("type") not in ("message", "encrypted_content", "agent_message"):
+            continue
+        projected, tags = protocol_payload(raw)
+        if projected is not raw:
+            records[i] = ({**record, "payload": projected}, source)
+        # An assistant bundle joins non-empty messages with two newlines.
+        length = len(message_text(projected)) if projected.get("role") == "assistant" else 0
+        facts[key] = MessageFacts(tags, length)
+    return facts
+
+
+def mark_codex_messages(trajectory: dict[str, Any], facts: dict[str, MessageFacts]) -> None:
+    """Associate phases with the actual source messages of each enriched step.
+
+    A mixed bundle has one half-open character range per source message in
+    step.message. Consumers can select a final answer without copying the
+    original transcript or guessing the separator.
+    """
+    for step in iter_steps(trajectory):
+        extra = _step_extra(step)
+        items = [(key, facts[key]) for key in extra.get(_SOURCE_UUIDS, ()) if key in facts]
+        if not any(item.tags for _, item in items):
+            continue
+        if len(items) == 1:
+            extra.update(items[0][1].tags)
+            continue
+        parts: list[dict[str, Any]] = []
+        offset = 0
+        for key, item in items:
+            if offset and item.length:
+                offset += len("\n\n")
+            parts.append(
+                {"source_uuid": key, "start": offset, "end": offset + item.length, **item.tags}
+            )
+            offset += item.length
+        extra["codex_messages"] = parts
+        phases = {part.get("phase") for part in parts}
+        if len(phases) == 1 and None not in phases:
+            extra["phase"] = phases.pop()
 
 
 def _record_cache_total(trajectory: dict[str, Any], extra: dict[str, Any]) -> None:

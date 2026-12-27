@@ -207,12 +207,14 @@ History:
   numeric times and object-valued tool arguments.
 * 25 — Codex threads retain verified local history and record fork lineage,
   copied counts and unresolved ownership gaps.
+* 26 — Codex messages carry phase and imported tool markers. Inter-agent mail
+  and opaque response items become typed system steps without ciphertext.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-CONVERTER_SCHEMA_VERSION: Final = 25
+CONVERTER_SCHEMA_VERSION: Final = 26
 
 __all__ = ["CONVERTER_SCHEMA_VERSION"]

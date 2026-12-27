@@ -521,7 +521,7 @@
     },
     "response_item_types": {
       "additional_tools": "dropped",
-      "agent_message": "dropped",
+      "agent_message": "converted",
       "compaction": "dropped",
       "compaction_summary": "dropped",
       "compaction_trigger": "dropped",
@@ -529,6 +529,7 @@
       "context_compaction": "dropped",
       "custom_tool_call": "converted",
       "custom_tool_call_output": "converted",
+      "encrypted_content": "converted",
       "function_call": "converted",
       "function_call_output": "converted",
       "image_generation_call": "dropped",

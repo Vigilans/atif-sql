@@ -69,6 +69,8 @@ CODEX_CONVERTIBLE_RECORD_TYPES: frozenset[CodexRecordType] = frozenset(
 CODEX_CONVERTIBLE_ITEM_TYPES: frozenset[str] = frozenset(
     {
         "message",
+        "agent_message",
+        "encrypted_content",
         "function_call",
         "function_call_output",
         "custom_tool_call",
