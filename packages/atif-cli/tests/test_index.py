@@ -343,7 +343,7 @@ def test_stale_index_reads_published_snapshot_while_refresh_lock_is_busy(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import fcntl
+    from atif_platform.locks import lock_exclusive
 
     root = tmp_path / "claude/projects"
     path = write_synthetic_session(root, "removed")
@@ -356,7 +356,7 @@ def test_stale_index_reads_published_snapshot_while_refresh_lock_is_busy(
     lock = index_root.with_name(index_root.name + ".lock")
     monkeypatch.setenv("ATIF_SQL_INDEX_REFRESH_INTERVAL_SECONDS", "0")
     with lock.open("a+b") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        lock_exclusive(handle.fileno())
         assert _run(capsys, *query) == [{"session_id": "removed"}]
         app(
             ["query", "SELECT content FROM tool_results", "--format", "json"],

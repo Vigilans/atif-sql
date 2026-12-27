@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import time
@@ -40,6 +39,7 @@ from atif_duck.infrastructure.lake import (
     index_transaction,
     install_ducklake_extension,
 )
+from atif_platform.locks import lock_exclusive
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -265,7 +265,7 @@ def run_index(
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     total: Counter[str] = Counter()
     with root.with_name(root.name + ".lock").open("ab") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_exclusive(lock.fileno())
         layout = LakeLayout(root / "lake")
         rebuild = index_lake_needs_rebuild(layout)
         states = (
@@ -339,7 +339,7 @@ def _refresh_if_due(root: Path) -> None:
         return
     with root.with_name(root.name + ".lock").open("ab") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_exclusive(lock.fileno(), blocking=False)
         except BlockingIOError:
             return
         if fresh():
