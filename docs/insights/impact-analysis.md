@@ -58,7 +58,7 @@ The catalogs (`VIEW_NAMES`, `MACRO_NAMES`, `ANALYTICS_VIEW_NAMES`,
 | `DESCRIPTIONS`: one entry per object; `_description()` raises `KeyError` without it | direct import | yes | `packages/atif-duck/src/atif_duck/domain/catalog.py:597` and `packages/atif-duck/src/atif_duck/domain/examples.py:195-201` |
 | `ARG_EXEMPLARS`: needed only when a macro introduces a NEW parameter name; `_macro_sql()` raises `KeyError` without it | direct import | yes | `packages/atif-duck/src/atif_duck/domain/examples.py:86-106` and `packages/atif-duck/src/atif_duck/domain/examples.py:176-184` |
 | `TABLE_MACRO_NAMES`: membership required when the DDL says `AS TABLE`, or the derived SQL uses the wrong call shape | direct import | yes | `packages/atif-duck/src/atif_duck/domain/catalog.py:578` |
-| `atif_duck.infrastructure.registry`: owns the real DDL and imports `DEFAULT_PRICING` | direct import | yes | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:87` |
+| `atif_duck.infrastructure.registry`: owns the real DDL and imports `DEFAULT_PRICING` | direct import | yes | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:88` |
 | `atif_duck.infrastructure.analytics`: `register_analytics` and `register_analytics_macros` own the DDL the analytics catalogs describe | indirect | yes | `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159` and `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:277` |
 | `atif_duck.infrastructure.authorship`: `register_authorship` owns the DDL for `step_author`, `user_steps`, `human_turns`, and `session_outcomes` | indirect | yes | `packages/atif-duck/src/atif_duck/infrastructure/authorship.py:38` |
 | `atif_cli.app.schema`: deferred import of `VIEW_SCHEMA`, `MACRO_SIGNATURES`, `ANALYTICS_VIEW_SCHEMA`, and `ANALYTICS_MACRO_SIGNATURES` | direct import | no | `packages/atif-cli/src/atif_cli/app.py:3150-3155` |
@@ -69,7 +69,7 @@ The catalogs (`VIEW_NAMES`, `MACRO_NAMES`, `ANALYTICS_VIEW_NAMES`,
 | `test_duck_views.py::test_macro_signatures_match_ddl`: regex-parses the DDL and asserts equality | test | yes | `packages/atif-duck/tests/test_duck_views.py:67-89` |
 | `test_analytics_views.py::test_analytics_macro_signatures_match_ddl`: same for the analytics half | test | yes | `packages/atif-duck/tests/test_analytics_views.py:514-529` |
 | `test_duck_views.py::test_default_pricing_matches_published_list_rates_exactly`: oracle table, key-for-key | test | yes | `packages/atif-duck/tests/test_duck_views.py:519-527` |
-| `test_app.py::TestSchema` / `TestExamples`: the JSON payload tests assert against the catalog, `build_examples()` and `FILTER_EXAMPLES`, not literals | test | no | `packages/atif-cli/tests/test_app.py:137-151` and `packages/atif-cli/tests/test_app.py:185-204` |
+| `test_app.py::TestSchema` / `TestExamples`: the JSON payload tests assert against the catalog, `build_examples()` and `FILTER_EXAMPLES`, not literals | test | no | `packages/atif-cli/tests/test_app.py:138-152` and `packages/atif-cli/tests/test_app.py:186-205` |
 
 ### Blast-radius notes
 
@@ -81,9 +81,9 @@ The catalogs (`VIEW_NAMES`, `MACRO_NAMES`, `ANALYTICS_VIEW_NAMES`,
 - **`atif-sql schema` prints every catalog, each object tagged with its `requires` value.** It
   reads the core and analytics schema and signature dicts (`packages/atif-cli/src/atif_cli/app.py:3150-3155`)
   and labels every name through `object_requires`, so a new view or macro lands in both
-  `atif-sql schema` and `atif-sql examples` output. `packages/atif-cli/tests/test_app.py:147`
+  `atif-sql schema` and `atif-sql examples` output. `packages/atif-cli/tests/test_app.py:148`
   asserts set equality against the union of `VIEW_SCHEMA` and `ANALYTICS_VIEW_SCHEMA`, and
-  `packages/atif-cli/tests/test_app.py:153-171` pins the `requires` values.
+  `packages/atif-cli/tests/test_app.py:154-172` pins the `requires` values.
 - **Column ORDER in `VIEW_SCHEMA` is load-bearing.** The drift test asserts tuple equality against
   `DESCRIBE`, so reordering a `SELECT` list in the DDL without reordering the catalog entry fails CI
   (`packages/atif-duck/src/atif_duck/domain/catalog.py:55-58`).
@@ -122,7 +122,7 @@ places with no import edge between them.
 | Downstream | Type | Touch on change | Citation |
 | --- | --- | --- | --- |
 | `atif_corpus.application.materialize`: the writer, routed through `CorpusLayout` | direct import | yes | `packages/atif-corpus/src/atif_corpus/application/materialize.py:160-169` and `packages/atif-corpus/src/atif_corpus/application/materialize.py:1916` |
-| `atif_duck.infrastructure.registry`: builds globs under `corpus_root / "sessions"` | indirect | yes | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:759-769` |
+| `atif_duck.infrastructure.registry`: builds globs under `corpus_root / "sessions"` | indirect | yes | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:760-770` |
 | `atif_embed.infrastructure.corpus_text_rows`: its own `sessions/` walk, gated on `meta.json` | indirect | yes | `packages/atif-embed/src/atif_embed/infrastructure/corpus_text_rows.py:212-230` |
 | `atif_analytics.infrastructure.corpus_reader`: re-declares the filename constants | indirect | yes | `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:78-81` and `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:215-228` |
 | `atif_cli.app.convert`: writes `edges.jsonl` beside a `--trajectory-out` trajectory on the one-shot path | indirect | likely | `packages/atif-cli/src/atif_cli/app.py:1050-1051` |
@@ -137,7 +137,7 @@ places with no import edge between them.
   import edge connects them, so the only signal is each package's own fixture corpus going out of
   agreement with the writer. The `meta.json`-written-last torn-set rule is re-implemented in every
   reader: evidence of the duplication cost, and one place per reader to edit if the completion marker
-  ever moves (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:707-712`,
+  ever moves (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:708-713`,
   `packages/atif-embed/src/atif_embed/infrastructure/corpus_text_rows.py:28-29`,
   `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:13-15`).
 - **`.staging` sits outside `sessions/` for a reader-visibility reason, not tidiness.** DuckDB's
@@ -147,7 +147,7 @@ places with no import edge between them.
 - **`LossReport.to_json()`'s keys are wire contract, not an internal shape.** atif-duck reads them
   back through `_LOSS_REPORT_COLUMNS`, so renaming a key breaks the `loss_reports` view with no type
   error anywhere (`packages/atif-converter/src/atif_converter/domain/fidelity.py:177-201`,
-  `packages/atif-duck/src/atif_duck/infrastructure/registry.py:333`).
+  `packages/atif-duck/src/atif_duck/infrastructure/registry.py:334`).
 
 ## The domain Protocols
 
@@ -228,7 +228,7 @@ surfaces above exist as duplicated strings and Protocols instead of imports.
 | `TextRowsPort`: exists because atif-embed may not import atif-duck | indirect | yes | `packages/atif-embed/src/atif_embed/domain/ports.py:11-15` |
 | The `embedding_guard` twins: one rule, copied into atif-duck and atif-embed | direct import | yes | `packages/atif-duck/src/atif_duck/domain/embedding_guard.py:51` and `packages/atif-embed/src/atif_embed/domain/embedding_guard.py:38` |
 | `test_guard_twin_pin.py`: reads the atif-duck copy as SOURCE TEXT via `ast`, never importing it | test | yes | `packages/atif-embed/tests/test_guard_twin_pin.py:41` and `packages/atif-embed/tests/test_guard_twin_pin.py:55-72` |
-| The independent corpus readers | indirect | yes | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:666`, `packages/atif-embed/src/atif_embed/infrastructure/corpus_text_rows.py:212`, `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:215` |
+| The independent corpus readers | indirect | yes | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:667`, `packages/atif-embed/src/atif_embed/infrastructure/corpus_text_rows.py:212`, `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:215` |
 | `[tool.coverage.run] source`: the same import packages, named rather than pathed | config | likely | `pyproject.toml:662-671` |
 
 ### Blast-radius notes
@@ -263,7 +263,7 @@ driving the CLI reads, so the dict is the surface, not the individual numbers, a
 | `atif_cli.duck_errors`: classifies `duckdb.Error` into parse / catalog / runtime plus `embedding_mismatch` | direct import | yes | `packages/atif-cli/src/atif_cli/duck_errors.py:26` and `packages/atif-cli/src/atif_cli/duck_errors.py:35-90` |
 | `atif_cli.cron`: the `install` / `status` companion to the cron lanes, which exits `invalid_input` when it can't find the refresh script; the lane itself, `scripts/atif-sql-refresh.sh`, suppresses retries on code 78 | direct import | likely | `packages/atif-cli/src/atif_cli/cron.py:32` and `packages/atif-cli/src/atif_cli/cron.py:183`, `scripts/atif-sql-refresh.sh:491` |
 | `ClassifiedError.to_payload()`: the JSON error envelope on non-TTY stderr | indirect | likely | `packages/atif-cli/src/atif_cli/errors.py:78-86` |
-| `test_app.py`: asserts against the dict, never against a literal, except where the number itself is the claim | test | yes | `packages/atif-cli/tests/test_app.py:42` and `packages/atif-cli/tests/test_app.py:1720` |
+| `test_app.py`: asserts against the dict, never against a literal, except where the number itself is the claim | test | yes | `packages/atif-cli/tests/test_app.py:43` and `packages/atif-cli/tests/test_app.py:1723` |
 | `test_cron.py`, `test_integration.py`, `test_vss_commands.py`: more suites keyed off the dict | test | yes | `packages/atif-cli/tests/test_cron.py:28`, `packages/atif-cli/tests/test_integration.py:147`, `packages/atif-cli/tests/test_vss_commands.py:23` |
 | `docs/CONTRACT.md:408-445` §CLI: the documented command surface these codes are raised from | config | likely | `docs/CONTRACT.md:408-445` |
 
@@ -277,12 +277,12 @@ driving the CLI reads, so the dict is the surface, not the individual numbers, a
 - **Exit 78 is the only code with retry semantics attached.** `terminal_state` means an operator must
   act, so an unattended lane suppresses retries on it rather than burning identical ticks; a test pins
   both the mapping and the literal 78 (`packages/atif-cli/src/atif_cli/errors.py:49-51`,
-  `packages/atif-cli/tests/test_app.py:1720`).
+  `packages/atif-cli/tests/test_app.py:1723`).
 - **A code outside the dict is the failure mode this surface exists to prevent.** An unhandled
   traceback exits 1, which appears nowhere in `EXIT_CODES`, and tests assert that a store mismatch
   still classifies instead of exiting 1, both at registration and when a lazily bound Lance scan
   trips mid-stream (`packages/atif-cli/src/atif_cli/duck_errors.py:15-19`,
-  `packages/atif-cli/tests/test_app.py:1627` and `packages/atif-cli/tests/test_app.py:2009`).
+  `packages/atif-cli/tests/test_app.py:1630` and `packages/atif-cli/tests/test_app.py:2012`).
 
 ## The published `atif-sql` distribution
 

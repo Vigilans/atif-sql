@@ -378,9 +378,19 @@ def lake_pending_session_ids(layout: LakeLayout, corpus_root: Path) -> tuple[str
     return _published_pending(layout, corpus_root) or ()
 
 
+def _check_lake_root(root: Path) -> None:
+    if "?" in str(root):
+        # DuckDB reads everything after a '?' in a database path as options,
+        # so the catalog's WAL lands at a different path than the catalog
+        # and every commit fails (measured on 1.5.5).
+        msg = f"the lake root may not contain '?': {root}"
+        raise LakeError(msg)
+
+
 @contextlib.contextmanager
 def writer_lock(layout: LakeLayout, *, timeout_seconds: float) -> Generator[None]:
     """Hold the lake's writer lock (``flock`` on ``<root>.lock``), waiting up to the timeout."""
+    _check_lake_root(layout.root)
     layout.lock_path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(layout.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
@@ -500,12 +510,7 @@ def _attach(
     to the data path, so the override is all a moved lake needs. ``ATTACH``
     cannot be prepared, so both paths enter through :func:`sql_literal`.
     """
-    if "?" in str(catalog):
-        # DuckDB reads everything after a '?' in a database path as options,
-        # so the catalog's WAL lands at a different path than the catalog
-        # and every commit fails (measured on 1.5.5).
-        msg = f"the lake root may not contain '?': {catalog.parent}"
-        raise LakeError(msg)
+    _check_lake_root(catalog.parent)
     options = [
         f"DATA_PATH {sql_literal(str(data_dir) + os.sep)}",
         "OVERRIDE_DATA_PATH true",
@@ -1022,6 +1027,26 @@ def _discard_tree(root: Path) -> None:
     shutil.rmtree(root, ignore_errors=True)
 
 
+def _retire_lake(layout: LakeLayout, old: Path) -> None:
+    """Move the old tree aside while an attached reader can still hold its catalog."""
+    try:
+        layout.root.replace(old)
+    except PermissionError:
+        catalog = layout.reader_catalog_path
+        if sys.platform != "win32" or not catalog.is_file():
+            raise
+        from atif_platform.windows import replace_readonly
+
+        # NTFS refuses to move a directory containing an open file. Replacing the
+        # published snapshot with identical bytes detaches the reader's old handle
+        # from the tree. Preserve the timestamp used by the freshness check.
+        with tempfile.TemporaryDirectory(dir=layout.root.parent) as directory:
+            copy = Path(directory) / catalog.name
+            shutil.copy2(catalog, copy)
+            replace_readonly(copy, catalog)
+        layout.root.replace(old)
+
+
 def _sweep_siblings(layout: LakeLayout) -> None:
     """Remove ``<root>.rebuild-<pid>`` / ``.old-<pid>`` / ``.load-<pid>`` left by a dead process."""
     parent = layout.root.parent
@@ -1100,7 +1125,7 @@ def _rebuild_locked(
         _publish_reader_catalog(build)
         old = layout.root.with_name(f"{layout.root.name}.old-{os.getpid()}")
         if layout.root.exists():
-            layout.root.replace(old)
+            _retire_lake(layout, old)
         build.root.replace(layout.root)
         _fsync_dir(layout.root.parent)
         _discard_tree(old)

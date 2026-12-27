@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from atif_embed.infrastructure.corpus_text_rows import DuckDbTextRows
@@ -13,7 +14,7 @@ INJECTION = "'); DROP TABLE x; -- " + "?" * 8 + " $1 \\n \\' " + "\n" * 3 + "x" 
 
 
 def test_hostile_root_and_hostile_text_round_trip(tmp_path: Path) -> None:
-    root = tmp_path / "o'brien ?; --$1\\x"
+    root = tmp_path / ("o'brien %3F; --$1" if os.name == "nt" else "o'brien ?; --$1\\x")
     session_dir = root / "sessions" / "11111111-1111-1111-1111-111111111111"
     session_dir.mkdir(parents=True)
     trajectory = {

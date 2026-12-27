@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from itertools import batched
 from typing import TYPE_CHECKING, Any
@@ -52,12 +53,12 @@ class IndexSession:
 _RAW_VIEWS = {
     "sessions": (
         "CREATE OR REPLACE TEMP VIEW v_raw_trajectories AS SELECT session_id_path, "  # noqa: S608  # nosec B608 - catalog and projection constants
-        "directory || '/trajectory.json' AS trajectory_path, "
+        f"directory || {sql_literal(os.sep + 'trajectory.json')} AS trajectory_path, "
         f"unnest(json_transform(header, {sql_literal(json.dumps(dict(SESSION_COLUMNS[1:])))})) FROM idx_heads"
     ),
     "loss_reports": (
         "CREATE OR REPLACE TEMP VIEW v_raw_loss_reports AS SELECT session_id_path, "  # noqa: S608  # nosec B608 - catalog and projection constants
-        "directory || '/loss_report.json' AS report_path, "
+        f"directory || {sql_literal(os.sep + 'loss_report.json')} AS report_path, "
         f"unnest(json_transform(loss, {sql_literal(json.dumps(LOSS_REPORT_COLUMNS))})) FROM idx_heads"
     ),
     "session_meta": (

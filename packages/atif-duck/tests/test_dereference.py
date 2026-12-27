@@ -165,7 +165,7 @@ def test_direct_sql_cannot_open_outside_roots(tmp_path: Path) -> None:
 def test_sqlite_points_are_read_only_and_identifiers_are_data(tmp_path: Path) -> None:
     root = tmp_path / "allowed"
     root.mkdir()
-    path = root / "sessions ?;#.db"
+    path = root / ("sessions %3F;#.db" if os.name == "nt" else "sessions ?;#.db")
     with closing(sqlite3.connect(path)) as db:
         db.execute("CREATE TABLE sessions(key TEXT PRIMARY KEY, payload VARCHAR)")
         db.execute("INSERT INTO sessions VALUES (?, ?)", ("x' OR 1=1--", "point lookup"))

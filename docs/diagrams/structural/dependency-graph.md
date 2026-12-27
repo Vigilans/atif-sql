@@ -104,7 +104,7 @@ on import-site count, then on the member's own src line count, descending.
 | loguru | atif-converter | `packages/atif-converter/pyproject.toml:25` | `packages/atif-converter/src/atif_converter/domain/codex_conversion.py:83` |
 | polars | atif-analytics | `packages/atif-analytics/pyproject.toml:25` | `packages/atif-analytics/src/atif_analytics/application/use_cases/classify.py:41` |
 | pydantic | atif-converter | `packages/atif-converter/pyproject.toml:24` | `packages/atif-converter/src/atif_converter/domain/atif/trajectory.py:10` |
-| duckdb | atif-duck | `packages/atif-duck/pyproject.toml:21` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:136` |
+| duckdb | atif-duck | `packages/atif-duck/pyproject.toml:21` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:137` |
 | pydantic-settings | atif-duck | `packages/atif-duck/pyproject.toml:27` | `packages/atif-duck/src/atif_duck/infrastructure/lake_settings.py:17` |
 | tenacity | atif-models | `packages/atif-models/pyproject.toml:32` | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:34` |
 | pyarrow | atif-duck | `packages/atif-duck/pyproject.toml:31` | `packages/atif-duck/src/atif_duck/infrastructure/columnar.py:320` |

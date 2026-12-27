@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -905,7 +906,7 @@ class TestQueryRefusesRoot:
 
     @staticmethod
     def _as_root(monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(os, "geteuid", lambda: 0)
+        monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)
         monkeypatch.delenv(ALLOW_ROOT_ENV, raising=False)
 
     def test_query_exits_77_before_opening_duckdb(
@@ -982,7 +983,7 @@ class TestQueryRefusesRoot:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        monkeypatch.setattr(os, "geteuid", lambda: 1000)
+        monkeypatch.setattr(os, "geteuid", lambda: 1000, raising=False)
         _run_query("SELECT count(*) AS n FROM sessions", query_corpus)
         assert json.loads(capsys.readouterr().out) == [{"n": 1}]
 
@@ -1110,7 +1111,7 @@ class TestQuerySandboxWrites:
         _expect_refusal(statement, query_corpus, capsys, kind="sandbox_refused")
         assert parquet.read_bytes() == before
 
-        monkeypatch.setattr(os, "geteuid", lambda: 0)
+        monkeypatch.setattr(os, "geteuid", lambda: 0, raising=False)
         monkeypatch.setenv(ALLOW_ROOT_ENV, "1")
         _expect_refusal(statement, query_corpus, capsys, kind="sandbox_refused")
         assert parquet.read_bytes() == before
@@ -1233,15 +1234,18 @@ class TestQuerySpillDirectory:
     """The spill directory is private, outside the corpus, and gone when the process is."""
 
     @pytest.fixture
-    def recorded_mkdtemp(self, monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, int]]:
+    def recorded_mkdtemp(
+        self, monkeypatch: pytest.MonkeyPatch, assert_private: Callable[[Path, int], None]
+    ) -> list[Path]:
         import tempfile
 
-        created: list[tuple[Path, int]] = []
+        created: list[Path] = []
         real = tempfile.mkdtemp
 
         def mkdtemp(*args: Any, **kwargs: Any) -> str:
             path = str(real(*args, **kwargs))
-            created.append((Path(path), Path(path).stat().st_mode & 0o777))
+            assert_private(Path(path), 0o700)
+            created.append(Path(path))
             return path
 
         # ``app`` reads ``tempfile.mkdtemp`` at call time, so the module attribute is the seam.
@@ -1251,7 +1255,7 @@ class TestQuerySpillDirectory:
     def test_private_dir_outside_the_corpus_removed_on_success(
         self,
         query_corpus: Path,
-        recorded_mkdtemp: list[tuple[Path, int]],
+        recorded_mkdtemp: list[Path],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         _run_query(
@@ -1260,11 +1264,10 @@ class TestQuerySpillDirectory:
             query_corpus,
         )
         row = json.loads(capsys.readouterr().out)[0]
-        [(spill, mode)] = recorded_mkdtemp
+        [spill] = recorded_mkdtemp
         assert row["tmp"] == str(spill)
         assert [Path(d) for d in row["dirs"]] == [spill]
         assert spill.name.startswith("atif-sql-query-")
-        assert mode == 0o700
         assert not spill.is_relative_to(query_corpus)
         assert not spill.exists()
         assert not (query_corpus / ".duckdb_tmp").exists()
@@ -1272,13 +1275,13 @@ class TestQuerySpillDirectory:
     def test_removed_on_error_too(
         self,
         query_corpus: Path,
-        recorded_mkdtemp: list[tuple[Path, int]],
+        recorded_mkdtemp: list[Path],
         capsys: pytest.CaptureFixture[str],
     ) -> None:
         with pytest.raises(SystemExit):
             _run_query("SELEC 1", query_corpus)
         capsys.readouterr()
-        [(spill, _)] = recorded_mkdtemp
+        [spill] = recorded_mkdtemp
         assert not spill.exists()
 
     def test_a_query_process_leaves_the_corpus_tree_unchanged(

@@ -78,6 +78,7 @@ Semantics a transcript-shaped reader gets wrong (documented per-view below)
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -495,8 +496,8 @@ def _columnar_trajectories_select() -> SqlFragment:
         if name != "session_id_path"
     )
     path_expr = (
-        f"(SELECT sessions_dir FROM {_RAW_SESSIONS_DIR_TABLE}) || '/' || session_id_path "  # noqa: S608  # nosec B608 - module constant
-        f"|| '/{TRAJECTORY_JSON}'"
+        f"(SELECT sessions_dir FROM {_RAW_SESSIONS_DIR_TABLE}) || {sql_literal(os.sep)} || session_id_path "  # noqa: S608  # nosec B608 - module constant
+        f"|| {sql_literal(os.sep + TRAJECTORY_JSON)}"
     )
     return SqlFragment(
         f"SELECT {casts}, {path_expr} AS trajectory_path, session_id_path "  # noqa: S608  # nosec B608 - catalog constants over a module-constant reader

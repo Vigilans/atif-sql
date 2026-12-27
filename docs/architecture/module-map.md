@@ -60,7 +60,7 @@ table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The a
 
 `register(con, corpus_root)` binds a DuckDB connection to a contract-shaped corpus tree and exposes the
 core views and macros (`packages/atif-duck/src/atif_duck/domain/catalog.py:30`,
-`packages/atif-duck/src/atif_duck/infrastructure/registry.py:2228`). Those names are not introspected
+`packages/atif-duck/src/atif_duck/infrastructure/registry.py:2229`). Those names are not introspected
 at runtime: a static catalog answers `atif-sql schema` in under 50 ms with no DuckDB bind, and two
 drift tests assert it column-for-column against `DESCRIBE` and signature-for-signature against the
 DDL (`packages/atif-duck/src/atif_duck/domain/catalog.py:3`). The analytics views and
@@ -71,8 +71,8 @@ macros register separately, each only when its backing parquet is populated, bec
 it carries no layers contract (`pyproject.toml:591`).
 
 - `packages/atif-duck/src/atif_duck/infrastructure/registry.py`: the raw readers
-  (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:666`), most of the core views
-  (`:1053`) and macros (`:1984`), and the Lance attach path (`:1680`).
+  (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:667`), most of the core views
+  (`:1054`) and macros (`:1985`), and the Lance attach path (`:1681`).
 - `packages/atif-duck/src/atif_duck/domain/raw_readers.py`: the raw relation names and
   column shapes the registry binds and the lake stores, so neither declares them twice.
 - `packages/atif-duck/src/atif_duck/domain/lake.py`: the lake's tables, partition specs and

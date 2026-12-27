@@ -23,6 +23,7 @@ Three properties, each pinned behaviorally and then structurally:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -72,7 +73,7 @@ SQL_MODULES: dict[str, Path] = {
 #: were spliced into a statement. Every test below builds under it. (``[``
 #: and a backslash are absent on purpose: DuckDB's glob reader, which the
 #: meta/edges/loss readers still use for speed, treats them as glob syntax.)
-HOSTILE_ROOT_NAME = "o'brien ?; --$1"
+HOSTILE_ROOT_NAME = "o'brien %3F; --$1" if os.name == "nt" else "o'brien ?; --$1"
 
 #: Text payloads that would alter a statement if they were text in one.
 INJECTION = "'); DROP TABLE x; --"
@@ -82,7 +83,14 @@ NEWLINES = "line one\nline two\r\nline three"
 
 #: Session directory names the boundary refuses. Written with full artifacts
 #: so that only the name, not a missing file, keeps them out.
-BAD_DIR_NAMES = ("'); DROP TABLE x; --", "$1", "two words", 'say "hi"', "a;b", "sessión")
+BAD_DIR_NAMES = (
+    "'); DROP TABLE x; --",
+    "$1",
+    "two words",
+    'say "hi"' if os.name != "nt" else "say 'hi'",
+    "a;b",
+    "sessión",
+)
 
 ADVERSARIAL_SESSION = "33333333-3333-3333-3333-333333333333"
 
@@ -398,7 +406,10 @@ class TestGlobShapedNamesDoNotMultiplyRows:
         )
         return {str(r[0]): (int(r[1]), int(r[2])) for r in rows}
 
-    @pytest.mark.parametrize("name", ["*", "???"])
+    @pytest.mark.parametrize(
+        "name",
+        [f"[0-9]{sid[1:]}" for sid in SESSION_IDS] if os.name == "nt" else ["*", "???"],
+    )
     def test_each_session_is_counted_once_on_both_paths(self, tmp_path: Path, name: str) -> None:
         clean = duckdb.connect(":memory:")
         register(clean, build_corpus(tmp_path / "clean"))
