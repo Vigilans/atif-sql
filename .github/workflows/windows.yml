@@ -1,0 +1,45 @@
+name: Windows
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  storage:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+          GIT_CONFIG_KEY_1: core.autocrlf
+          GIT_CONFIG_VALUE_1: "false"
+      - run: python -m pip install uv==0.13.1
+      - run: uv sync --locked --all-packages --python 3.13
+      - run: uv run --locked ty check --python-platform win32 packages/atif-platform
+      - run: >
+          uv run --locked pytest -q
+          packages/atif-platform/tests
+          packages/atif-converter/tests/test_sqlite_conversion.py
+          packages/atif-corpus/tests
+          packages/atif-cli/tests/test_cron.py
+          packages/atif-cli/tests/test_config_toml.py
+          packages/atif-cli/tests/test_corpus_slim_cli.py
+          packages/atif-duck/tests/test_lake.py
+          packages/atif-cli/tests/test_distribution.py
+          packages/atif-cli/tests/test_codex_cli.py
+          packages/atif-cli/tests/test_index.py
+          packages/atif-cli/tests/test_index_rebuild.py
+          packages/atif-cli/tests/test_lake_cli.py
+          packages/atif-cli/tests/test_materialize_filter_cli.py
+          packages/atif-cli/tests/test_unified_search.py

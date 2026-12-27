@@ -32,6 +32,10 @@ or `ty` directly. The mise `[env]` block sets `PYTHONDONTWRITEBYTECODE=1` and
 creates and sources the workspace venv; a bare tool invocation can miss all of
 that.
 
+### Native Windows
+
+Use a checkout with Git symlinks enabled for the member licenses. Run `uv sync --locked --all-packages --python 3.13` and the storage suite in `.github/workflows/windows.yml`. It exercises local files on NTFS, including directory junctions, SQLite byte locks, and publication while DuckDB readers hold a snapshot. On a new machine, the first run needs access to the DuckDB extension repository for DuckLake and Lance. The scheduled refresh script uses a POSIX shell and cron.
+
 ## Definition of done: `mise run check`
 
 `[tasks.check]` in `mise.toml` depends on the eleven gates below, and all of them must pass:
