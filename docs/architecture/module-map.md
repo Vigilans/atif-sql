@@ -60,7 +60,7 @@ table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The a
 
 `register(con, corpus_root)` binds a DuckDB connection to a contract-shaped corpus tree and exposes the
 core views and macros (`packages/atif-duck/src/atif_duck/domain/catalog.py:30`,
-`packages/atif-duck/src/atif_duck/infrastructure/registry.py:2221`). Those names are not introspected
+`packages/atif-duck/src/atif_duck/infrastructure/registry.py:2228`). Those names are not introspected
 at runtime: a static catalog answers `atif-sql schema` in under 50 ms with no DuckDB bind, and two
 drift tests assert it column-for-column against `DESCRIBE` and signature-for-signature against the
 DDL (`packages/atif-duck/src/atif_duck/domain/catalog.py:3`). The analytics views and
@@ -72,7 +72,7 @@ it carries no layers contract (`pyproject.toml:590`).
 
 - `packages/atif-duck/src/atif_duck/infrastructure/registry.py`: the raw readers
   (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:666`), most of the core views
-  (`:1053`) and macros (`:1977`), and the Lance attach path (`:1673`).
+  (`:1053`) and macros (`:1984`), and the Lance attach path (`:1680`).
 - `packages/atif-duck/src/atif_duck/domain/raw_readers.py`: the raw relation names and
   column shapes the registry binds and the lake stores, so neither declares them twice.
 - `packages/atif-duck/src/atif_duck/domain/lake.py`: the lake's tables, partition specs and
@@ -94,8 +94,8 @@ it carries no layers contract (`pyproject.toml:590`).
   `ATIF_SQL_`-prefixed lake root, corpus base, batch sizes, stage worker count, lock timeout and
   snapshot expiry.
 - `packages/atif-duck/src/atif_duck/domain/catalog.py`: `VIEW_NAMES`
-  (`packages/atif-duck/src/atif_duck/domain/catalog.py:30`), `MACRO_SIGNATURES` (`:352`), the
-  analytics catalogs (`:385-566`), and one `DESCRIPTIONS` entry per object (`:592`).
+  (`packages/atif-duck/src/atif_duck/domain/catalog.py:30`), `MACRO_SIGNATURES` (`:357`), the
+  analytics catalogs (`:390-571`), and one `DESCRIPTIONS` entry per object (`:597`).
 - `packages/atif-duck/src/atif_duck/infrastructure/analytics.py`: the v2 views and macros
   over the analytics parquet outputs, gated on file presence
   (`packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`).
@@ -278,7 +278,7 @@ read (`packages/atif-converter/src/atif_converter/infrastructure/claude_code_con
 validated with the vendored copy of harbor's `TrajectoryValidator`
 (`packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:81`). The Codex path is
 the same shape one module over: `convert_codex_and_audit`
-(`packages/atif-converter/src/atif_converter/application/convert_codex.py:192`) over
+(`packages/atif-converter/src/atif_converter/application/convert_codex.py:193`) over
 `convert_codex_records` (`packages/atif-converter/src/atif_converter/domain/codex_conversion.py:1010`),
 one rollout in and one trajectory out by construction. harbor's own private converters are the
 parity ORACLE, reached from the tests only (`packages/atif-converter/tests/harbor_oracle.py:192`, `:232`),

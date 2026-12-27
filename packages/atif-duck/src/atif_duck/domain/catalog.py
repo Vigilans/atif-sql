@@ -72,6 +72,11 @@ VIEW_SCHEMA: dict[str, tuple[tuple[str, str], ...]] = {
         ("reported_cost_usd", "DOUBLE"),
         ("trajectory_path", "VARCHAR"),
         ("corpus", "VARCHAR"),
+        ("forked_from_id", "VARCHAR"),
+        ("forked_from_ordinal_exclusive", "BIGINT"),
+        ("parent_thread_id", "VARCHAR"),
+        ("copied_records_dropped", "BIGINT"),
+        ("history_gaps", "JSON"),
     ),
     "steps": (
         ("session_id", "VARCHAR"),

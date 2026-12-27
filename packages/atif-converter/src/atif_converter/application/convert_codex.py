@@ -41,6 +41,7 @@ from atif_converter.domain.codex_fidelity import (
     CodexFidelityGap,
     CodexRecordType,
 )
+from atif_converter.domain.codex_history import ReadParent
 from atif_converter.domain.codex_threads import (
     CodexSessionStream,
     RolloutFile,
@@ -195,11 +196,14 @@ def convert_codex_and_audit(
     source_files: Sequence[Path] = (),
     archive: SourceArchiveWriter | None = None,
     pointer: bool = False,
+    read_parent: ReadParent | None = None,
 ) -> tuple[ConversionResult, LossReport]:
     """Convert ``rollout_jsonl`` to ATIF and produce its loss accounting.
 
     ``rollout_jsonl`` is the session's first rollout; ``source_files`` are its
     other rollouts (continuation segments and spawned threads' rollouts).
+    A reader with independent parent snapshots can supply ``read_parent``
+    for a legacy fork. Those files remain outside this session's archive.
 
     The returned :class:`ConversionResult` carries the ENRICHED trajectory
     (``source_uuids`` on steps, ``cache_creation_total`` and the compaction
@@ -233,7 +237,8 @@ def convert_codex_and_audit(
                 records=[record for record in records if isinstance(record, dict)],
             )
             for path, records in loaded.records_by_file.items()
-        ]
+        ],
+        read_parent=read_parent,
     )
     records = stream.records
     sidechain_files = stream.sidechain_files

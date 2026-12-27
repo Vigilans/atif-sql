@@ -81,9 +81,9 @@ Sources, in dispatch order:
   attached at `:1815` when it holds the corpus, `register` called at `:1697`,
   `_harden_query_connection` at `:562` called from `:1706`, caller SQL executed at `:1728`, emit at
   `:1734`.
-- atif_duck register: `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2224`, whose
-  documented order is fixed at `:2244-2252`: `register_raw` `:666` (`register_lake_raw` instead when
-  the lake is attached), `register_views` `:1053`, `register_vss` `:1673`, `register_macros` `:1977`,
+- atif_duck register: `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2231`, whose
+  documented order is fixed at `:2251-2259`: `register_raw` `:666` (`register_lake_raw` instead when
+  the lake is attached), `register_views` `:1053`, `register_vss` `:1680`, `register_macros` `:1984`,
   then the authorship surface and the analytics pair.
 - DuckDB in-process: the connection opened by the CLI; the sandbox settings and
   `lock_configuration` are issued against it at `packages/atif-cli/src/atif_cli/app.py:885-894`.
@@ -92,9 +92,9 @@ Sources, in dispatch order:
   through `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`, with the analytics
   macros at `:277`.
 - Lance store: written by atif-embed and read here, both through DuckDB's lance extension;
-  `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1734-1753` loads it and ATTACHes the
-  store (installing it is `install_lance_extension` at `:1657`, behind `atif-sql embed`); the
-  stamped `(model, dim)` identity is read at `:1798` and checked by
+  `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1741-1760` loads it and ATTACHes the
+  store (installing it is `install_lance_extension` at `:1664`, behind `atif-sql embed`); the
+  stamped `(model, dim)` identity is read at `:1805` and checked by
   `packages/atif-duck/src/atif_duck/domain/embedding_guard.py:51`.
 - stdout emitter: `packages/atif-cli/src/atif_cli/output.py:159`; a registration failure routes
   through `packages/atif-cli/src/atif_cli/duck_errors.py:67` instead.

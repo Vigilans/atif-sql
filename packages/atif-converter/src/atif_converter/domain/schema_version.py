@@ -205,12 +205,14 @@ History:
   non-assistant messages, including when several bundles share a request id.
 * 24 — Copilot, Hermes, OpenClaw and Pi conversion emits UTC timestamps for native
   numeric times and object-valued tool arguments.
+* 25 — Codex threads retain verified local history and record fork lineage,
+  copied counts and unresolved ownership gaps.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-CONVERTER_SCHEMA_VERSION: Final = 24
+CONVERTER_SCHEMA_VERSION: Final = 25
 
 __all__ = ["CONVERTER_SCHEMA_VERSION"]

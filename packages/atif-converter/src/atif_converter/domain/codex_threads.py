@@ -34,7 +34,7 @@ rest onto the converted trajectories: ``extra.reverted`` on a step whose
 records are all reverted, and one ``trajectory.extra.subagents`` entry per
 spawned thread on the root.
 
-A session of one rollout passes through all of them unchanged.
+A child opened alone follows the same boundary rules as a nested child.
 
 Pure module: no filesystem access, no env, no logging.
 """
@@ -47,7 +47,16 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from atif_converter.domain.codex_history import (
+    Boundary,
+    ParentHistory,
+    ReadParent,
+    parent_history,
+    parent_thread_id,
+    rollout_boundary,
+)
 from atif_converter.domain.trajectory_tree import iter_steps
+from atif_converter.domain.transcript import Gap
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -109,6 +118,10 @@ class CodexSessionStream:
     reverted: list[bool]
     #: The thread each rollout file belongs to, keyed by ``source_file``.
     thread_of_file: dict[str, str]
+    #: One-based source positions before any copied records were removed.
+    lines: list[int]
+    #: Each physical file's ownership boundary or the gap that prevented a cut.
+    history: dict[str, Boundary | Gap]
     #: The spawned threads, in the order they began.
     spawned: tuple[SpawnedThread, ...] = ()
     #: The rollout files of the spawned threads.
@@ -165,7 +178,12 @@ def _cutoffs(rollouts: list[_Rollout]) -> dict[str, int]:
     return cutoffs
 
 
-def assemble_codex_session(files: Sequence[RolloutFile]) -> CodexSessionStream:
+def assemble_codex_session(
+    files: Sequence[RolloutFile],
+    *,
+    read_parent: ReadParent | None = None,
+    root_role: str | None = None,
+) -> CodexSessionStream:
     """The session's record stream (module docstring) from its rollout files.
 
     The first file is the root thread's first rollout; the rest come in any
@@ -191,27 +209,41 @@ def assemble_codex_session(files: Sequence[RolloutFile]) -> CodexSessionStream:
     )
     records: list[tuple[dict[str, Any], str]] = []
     reverted: list[bool] = []
+    history: dict[str, Boundary | Gap] = {}
+    lines: list[int] = []
+    parents: dict[str, ParentHistory] = {}
+
+    def resolve_parent(tid: str) -> ParentHistory | Gap:
+        if read_parent is not None:
+            return read_parent(tid)
+        if tid not in threads:
+            return Gap(f"missing parent rollout for {tid}")
+        if tid not in parents:
+            parents[tid] = parent_history(
+                [(r.file.source_file, r.file.records) for r in threads[tid]]
+            )
+        return parents[tid]
+
     dropped = 0
     for thread_id in [root_thread_id, *spawned_ids]:
         rollouts = threads.get(thread_id, [])
         cutoffs = _cutoffs(rollouts)
         for rollout in rollouts:
             cutoff = cutoffs.get(rollout.rollout_id)
-            copied_before = (
-                _int(rollout.meta.get("subagent_history_start_ordinal"))
-                if thread_id != root_thread_id
-                else None
-            )
-            for record in rollout.file.records:
+            role = "spawn" if thread_id != root_thread_id else root_role
+            if role is None:
+                role = "spawn" if parent_thread_id(rollout.meta) else "root"
+            boundary = rollout_boundary(rollout.file.records, role, resolve_parent)
+            history[rollout.file.source_file] = boundary
+            first_line = boundary.first_line if isinstance(boundary, Boundary) else 1
+            for line, record in enumerate(rollout.file.records, 1):
                 ordinal = _int(record.get("ordinal"))
-                if (
-                    copied_before is not None
-                    and ordinal is not None
-                    and ordinal < copied_before
-                    and record.get("type") != "session_meta"
-                ):
+                # Some rollouts carry an unnumbered model context before the copied turns.
+                context = ordinal is None and record.get("type") == "turn_context"
+                if line < first_line and record.get("type") != "session_meta" and not context:
                     dropped += 1
                     continue
+                lines.append(line)
                 records.append((record, rollout.file.source_file))
                 reverted.append(
                     cutoff == 0
@@ -228,8 +260,7 @@ def assemble_codex_session(files: Sequence[RolloutFile]) -> CodexSessionStream:
         spawned.append(
             SpawnedThread(
                 thread_id=thread_id,
-                parent_thread_id=_str(meta.get("parent_thread_id"))
-                or _str(spawn.get("parent_thread_id")),
+                parent_thread_id=parent_thread_id(meta),
                 agent_role=_str(meta.get("agent_role")) or _str(spawn.get("agent_role")),
                 spawn_depth=_int(spawn.get("depth")),
                 agent_path=_str(spawn.get("agent_path")),
@@ -240,6 +271,8 @@ def assemble_codex_session(files: Sequence[RolloutFile]) -> CodexSessionStream:
         root_thread_id=root_thread_id,
         records=records,
         reverted=reverted,
+        lines=lines,
+        history=history,
         thread_of_file={
             r.file.source_file: thread_id for thread_id, rs in threads.items() for r in rs
         },
@@ -321,6 +354,27 @@ def spawn_links(stream: CodexSessionStream) -> dict[str, tuple[str, str]]:
     return links
 
 
+def _mark_history(trajectory: dict[str, Any], stream: CodexSessionStream) -> None:
+    """Persist lineage separately from child-local boundaries, including unresolved evidence."""
+    if not stream.records:
+        return
+    meta = _session_meta([stream.records[0][0]])
+    lineage: dict[str, Any] = {}
+    if fork := _str(meta.get("forked_from_id")):
+        lineage["forked_from_id"] = fork
+    if (end := _int(meta.get("forked_from_ordinal_exclusive"))) is not None and end >= 0:
+        lineage["forked_from_ordinal_exclusive"] = end
+    if parent := parent_thread_id(meta):
+        lineage["parent_thread_id"] = parent
+    if stream.copied_records_dropped:
+        lineage["copied_records_dropped"] = stream.copied_records_dropped
+    gaps = {name: item.reason for name, item in stream.history.items() if isinstance(item, Gap)}
+    if gaps:
+        lineage["history_gaps"] = gaps
+    if lineage:
+        trajectory["extra"] = {**(trajectory.get("extra") or {}), **lineage}
+
+
 def mark_codex_session(
     trajectory: dict[str, Any], stream: CodexSessionStream, record_ids: Sequence[str]
 ) -> dict[str, Any]:
@@ -343,6 +397,7 @@ def mark_codex_session(
         if facts and all(facts) and isinstance(extra, dict):
             extra["reverted"] = True
 
+    _mark_history(trajectory, stream)
     if stream.spawned:
         links = spawn_links(stream)
         entries: list[dict[str, Any]] = []

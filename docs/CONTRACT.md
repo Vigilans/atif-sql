@@ -230,7 +230,8 @@ proofs are out of scope for the workspace.
   rollout of the group. The converter reads them as one record stream
   (atif_converter.domain.codex_threads): records on a branch the thread left
   (past a history_base cut, or in a rollout the chain never reaches) make steps
-  with extra.reverted; a spawned thread's copied parent history is dropped.
+  with extra.reverted. The converter applies the same history cut to a spawned thread opened alone or inside its parent. A local subagent_history_start_ordinal must occur within the rollout's ordinal range. Legacy forks can verify a prefix from parent turn ids or ordered messages. Uncertain ownership preserves the rows and adds a history_gaps entry.
+  The sessions view exposes forked_from_id and forked_from_ordinal_exclusive (an external parent coordinate), parent_thread_id, copied_records_dropped and history_gaps from trajectory.extra.
   Each thread converts into a trajectory of its own, and a spawned thread's
   trajectory is embedded in the subagent_trajectories of the thread that
   spawned it, as harbor 0.26.0 does (atif_converter.domain.codex_nesting):

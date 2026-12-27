@@ -1125,7 +1125,14 @@ def register_views(con: duckdb.DuckDBPyConnection) -> None:
                 CAST(json_extract(t.final_metrics.extra, '$.reported_cost_usd') AS DOUBLE)
                                                                       AS reported_cost_usd,
                 t.trajectory_path,
-                t.corpus
+                t.corpus,
+                json_extract_string(t.extra, '$.forked_from_id')     AS forked_from_id,
+                try_cast(json_extract(t.extra, '$.forked_from_ordinal_exclusive') AS BIGINT)
+                                                                      AS forked_from_ordinal_exclusive,
+                json_extract_string(t.extra, '$.parent_thread_id')   AS parent_thread_id,
+                coalesce(try_cast(json_extract(t.extra, '$.copied_records_dropped') AS BIGINT), 0)
+                                                                      AS copied_records_dropped,
+                json_extract(t.extra, '$.history_gaps')              AS history_gaps
             FROM v_raw_trajectories t
             LEFT JOIN (
                 SELECT

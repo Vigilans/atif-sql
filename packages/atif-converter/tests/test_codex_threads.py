@@ -28,12 +28,17 @@ from harbor_oracle import (
 )
 
 from atif_converter.application.convert_codex import convert_codex_and_audit
+from atif_converter.domain.codex_history import Boundary, parent_history
 from atif_converter.domain.codex_threads import (
     RolloutFile,
     assemble_codex_session,
     rollout_ids,
 )
-from atif_converter.infrastructure.codex_converter import convert_codex_thread_stream
+from atif_converter.domain.transcript import Gap
+from atif_converter.infrastructure.codex_converter import (
+    convert_codex_rollout,
+    convert_codex_thread_stream,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -455,3 +460,90 @@ class TestNestedParity:
         if agent_path is None:
             harbor_result = theirs["steps"][1]["observation"]["results"][0]
             assert "subagent_trajectory_ref" not in harbor_result
+
+
+def test_standalone_child_and_loaded_session_use_the_same_physical_cut(tmp_path: Path) -> None:
+    records = child_rollout()
+    meta = records[0]["payload"]
+    del meta["parent_thread_id"]  # the spawning id can live only under source
+    path = _write(tmp_path / "single.jsonl", records)
+    one = convert_codex_rollout(path)
+    assert one is not None
+    assert [step.message for step in one.steps] == ["task", "done"]
+    result, _ = convert_codex_and_audit(path)
+    assert result.trajectory["extra"]["copied_records_dropped"] == 2
+    assert result.trajectory["extra"]["parent_thread_id"] == ROOT
+    assert [step["message"] for step in result.trajectory["steps"]] == ["task", "done"]
+    stream = assemble_codex_session([RolloutFile(path.name, records)])
+    assert stream.lines == [1, 2, 5, 6, 7]
+
+
+def test_out_of_range_cut_keeps_evidence_and_marks_unverified_start(tmp_path: Path) -> None:
+    records = child_rollout()
+    records[0]["payload"]["subagent_history_start_ordinal"] = 900
+    path = _write(tmp_path / "migrated.jsonl", records)
+    result, _ = convert_codex_and_audit(path)
+    assert result.trajectory["extra"]["history_gaps"] == {
+        path.name: "unverified standalone child start"
+    }
+    assert [s["message"] for s in result.trajectory["steps"]] == [
+        "question 1",
+        "answer 1",
+        "task",
+        "done",
+    ]
+
+
+def test_parent_ordinal_is_external_and_never_cuts_the_local_file(tmp_path: Path) -> None:
+    records = first_rollout()
+    records[0]["payload"].update(forked_from_id=CHILD, forked_from_ordinal_exclusive=650)
+    path = _write(tmp_path / "fork.jsonl", records)
+    result, _ = convert_codex_and_audit(path)
+    extra = result.trajectory["extra"]
+    assert extra["forked_from_id"] == CHILD
+    assert extra["forked_from_ordinal_exclusive"] == 650
+    assert "copied_records_dropped" not in extra
+    assert result.trajectory["steps"][0]["message"] == "question 1"
+
+
+def test_legacy_fork_uses_shared_turns_and_rejects_interleaved_history() -> None:
+    def started(tid: str) -> dict[str, Any]:
+        return {"type": "event_msg", "payload": {"type": "task_started", "turn_id": tid}}
+
+    source = {"type": "session_meta", "payload": {"id": ROOT}}
+    meta = {
+        "type": "session_meta",
+        "ordinal": 0,
+        "payload": {
+            "id": CHILD,
+            "parent_thread_id": ROOT,
+            "subagent_history_start_ordinal": 99,
+            "forked_from_id": ROOT,
+        },
+    }
+    shared = [
+        started("parent"),
+        {"type": "response_item", "payload": _message("user", "copied", "c")},
+    ]
+    own = [started("own"), {"type": "response_item", "payload": _message("user", "new", "n")}]
+    parent = RolloutFile("parent", [source, *shared])
+    child = RolloutFile("child", [meta, *shared, *own])
+    stream = assemble_codex_session([parent, child])
+    assert stream.history["child"] == Boundary("legacy_forked_child", 4)
+    assert [r for r, f in stream.records if f == "child"] == [meta, *own]
+    mixed = RolloutFile("mixed", [meta, *own, *shared])
+    uncertain = assemble_codex_session([parent, mixed])
+    assert isinstance(uncertain.history["mixed"], Gap)
+    assert uncertain.copied_records_dropped == 0
+
+
+def test_legacy_fork_parent_evidence_is_not_an_archived_thread(tmp_path: Path) -> None:
+    parent = {"type": "response_item", "payload": _message("user", "old", "a")}
+    answer = {"type": "response_item", "payload": _message("assistant", "new", "b")}
+    meta = {"type": "session_meta", "payload": {"id": CHILD, "forked_from_id": ROOT}}
+    evidence = parent_history([("parent", [parent])])
+    path = _write(tmp_path / "legacy.jsonl", [meta, parent, answer])
+    result, _ = convert_codex_and_audit(path, read_parent=lambda _: evidence)
+    assert [s["message"] for s in result.trajectory["steps"]] == ["new"]
+    assert result.trajectory["extra"]["copied_records_dropped"] == 1
+    assert len(result.edges_lines) == 2

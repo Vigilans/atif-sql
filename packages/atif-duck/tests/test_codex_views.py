@@ -12,6 +12,7 @@ what these tests pin is the SQL's reading of that shape.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import duckdb
@@ -24,7 +25,15 @@ from atif_duck.domain.catalog import VIEW_SCHEMA
 @pytest.fixture
 def codex_corpus_root(tmp_path: Path) -> Path:
     """A one-session Codex corpus in the CONTRACT layout (see duck_fixtures)."""
-    write_codex_session(tmp_path)
+    path = write_codex_session(tmp_path) / "trajectory.json"
+    trajectory = json.loads(path.read_text())
+    trajectory.setdefault("extra", {}).update(
+        forked_from_id="parent",
+        forked_from_ordinal_exclusive=780,
+        copied_records_dropped=4,
+        history_gaps={"agent.jsonl": "unverified start"},
+    )
+    path.write_text(json.dumps(trajectory))
     return tmp_path
 
 
@@ -154,3 +163,14 @@ def test_model_used_and_cost_estimate_still_bind(codex_con: duckdb.DuckDBPyConne
     total_cost = codex_con.execute("SELECT total_cost_usd FROM sessions").fetchone()
     assert total_cost is not None
     assert total_cost[0] == pytest.approx(0.0256)
+
+
+def test_fork_lineage_and_history_gaps_survive_both_storage_paths(
+    codex_con: duckdb.DuckDBPyConnection,
+) -> None:
+    row = codex_con.execute("""
+        SELECT forked_from_id, forked_from_ordinal_exclusive, parent_thread_id,
+               copied_records_dropped, json_extract_string(history_gaps, '$."agent.jsonl"')
+        FROM sessions
+    """).fetchone()
+    assert row == ("parent", 780, None, 4, "unverified start")

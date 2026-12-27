@@ -31,9 +31,12 @@ from pathlib import Path
 from typing import Any
 
 from atif_converter.domain.atif import Trajectory
-from atif_converter.domain.codex_conversion import convert_codex_records
 from atif_converter.domain.codex_nesting import convert_codex_threads
-from atif_converter.domain.codex_threads import CodexSessionStream
+from atif_converter.domain.codex_threads import (
+    CodexSessionStream,
+    RolloutFile,
+    assemble_codex_session,
+)
 from atif_converter.infrastructure.raw_records import (
     LoadedSession,
     parse_jsonl_records,
@@ -74,7 +77,14 @@ def convert_codex_rollout(rollout_jsonl: Path) -> Trajectory | None:
         OSError: the file cannot be opened or read.
     """
     raw_events = read_codex_rollout(rollout_jsonl)
-    return convert_codex_records(raw_events, fallback_session_id=rollout_stem(rollout_jsonl))
+    return _standalone(rollout_jsonl, raw_events)
+
+
+def _standalone(rollout_jsonl: Path, events: list[Any]) -> Trajectory | None:
+    stream = assemble_codex_session(
+        [RolloutFile(rollout_jsonl.name, [r for r in events if isinstance(r, dict)])]
+    )
+    return convert_codex_thread_stream(stream, rollout_jsonl)
 
 
 def convert_loaded_codex_rollout(loaded: LoadedSession) -> Trajectory | None:
@@ -86,9 +96,7 @@ def convert_loaded_codex_rollout(loaded: LoadedSession) -> Trajectory | None:
     business, as it was before.
     """
     rollout_jsonl = loaded.snapshot.session_jsonl
-    return convert_codex_records(
-        loaded.main_records, fallback_session_id=rollout_stem(rollout_jsonl)
-    )
+    return _standalone(rollout_jsonl, loaded.main_records)
 
 
 def convert_codex_thread_stream(
