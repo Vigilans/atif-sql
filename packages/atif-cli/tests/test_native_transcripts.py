@@ -224,3 +224,23 @@ def test_claude_blocks_sidecars_history_and_windows_cwd(tmp_path: Path) -> None:
     assert claude.index(agent, role="subagent").steps[0].item == Prompt(
         "The coordinator sent a message: next", "queued_command"
     )
+
+
+@pytest.mark.parametrize("probe", [True, False])
+def test_replayed_tool_calls_keep_every_physical_position(tmp_path: Path, *, probe: bool) -> None:
+    launch = {
+        "type": "assistant",
+        "message": {"content": [{"type": "tool_use", "name": "Agent", "id": "call"}]},
+    }
+    result = {
+        "type": "user",
+        "message": {"content": [{"type": "tool_result", "tool_use_id": "call"}]},
+        "toolUseResult": {"agentId": "child"},
+    }
+    path = _write(tmp_path / "s.jsonl", launch, result, {"type": "system"}, launch, result)
+    index = claude.index(path, probe=probe)
+    assert index.subagent_refs == [SubagentRef("child", "call", "tool_result")]
+    call = index.tool_calls["call"]
+    assert (call.line, call.result_line) == (1, 2)
+    assert call.lines == (1, 4)
+    assert call.result_lines == (2, 5)

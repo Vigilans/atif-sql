@@ -64,8 +64,18 @@ class ToolCall:
 
     tool_call_id: str
     name: str | None = None
-    line: int | None = None
-    result_line: int | None = None
+    lines: tuple[int, ...] = ()
+    result_lines: tuple[int, ...] = ()
+
+    @property
+    def line(self) -> int | None:
+        """First observed invocation, including when history later replays this call."""
+        return self.lines[0] if self.lines else None
+
+    @property
+    def result_line(self) -> int | None:
+        """First observed result, which can exist even when the invocation is absent."""
+        return self.result_lines[0] if self.result_lines else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,12 +108,16 @@ class TranscriptIndex:
     def add_call(self, call_id: str, name: str, line: int) -> None:
         """Bind a call site, including a call for which a result was observed first."""
         call = self.tool_calls.setdefault(call_id, ToolCall(call_id))
-        call.line, call.name = line, name
+        if not call.lines:
+            call.name = name
+        if not call.lines or call.lines[-1] != line:
+            call.lines += (line,)
 
     def add_result(self, call_id: str, line: int) -> ToolCall:
-        """Retain the earliest result when a harness repeats a delivery."""
+        """A single record can supply both a tool result and explicit spawn evidence."""
         call = self.tool_calls.setdefault(call_id, ToolCall(call_id))
-        call.result_line = call.result_line or line
+        if not call.result_lines or call.result_lines[-1] != line:
+            call.result_lines += (line,)
         return call
 
     def link(self, agent_id: str, call_id: str, source: str) -> None:

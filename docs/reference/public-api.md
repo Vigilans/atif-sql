@@ -30,6 +30,8 @@ A Codex reader groups the files of one thread, taking a `codex.probe(path)` for 
 
 Each index has `steps`, `tool_calls`, and `subagent_refs`. Read `index.items(start, end)` for the inclusive one-based range in one physical file. A line can supply several ordered blocks or none. `end_line` counts every complete record before filtering. Opaque items and reverted rows count too. A `Gap` in the boundary or dialogue means the range needs verification before a reader records completion. The caller selects ranges and handles redaction.
 
+A tool call ID can recur when a client replays history. `call.line` and `call.result_line` identify the first occurrence of each kind. For a physical range, check all positions in `call.lines` and `call.result_lines`. Each child reference still names one call ID in one parent stream.
+
 ## Internal package interfaces
 
 What follows documents the **internal seam**: the highest-traffic symbols that one workspace member
