@@ -14,7 +14,7 @@ declaration with no consumer**: a name in an `__all__` that nothing imports.
 **Technique, and what it cannot see.** No code index covers this repo (there is no `.codegraph/`, no LSP index, no AST
 symbol graph), and no dead-code analyzer is wired into the project: `grep -n
 "vulture|dead|unused|deptry|knip"` over `pyproject.toml` and `mise.toml` returns
-only unrelated hits, ty's `unused-ignore-comment` rule at `pyproject.toml:488`
+only unrelated hits, ty's `unused-ignore-comment` rule at `pyproject.toml:489`
 and a comment about it on line 465. The
 finding set is therefore derived, in these passes:
 
@@ -62,7 +62,7 @@ The limits of this derivation, stated because no index backs it:
   source text and pins its constants by name, and a re-import that hands a
   name on to a third module.
 - **Import position is irrelevant to the method, deliberately.** Because
-  `PLC0415` is off (`pyproject.toml:234`) to satisfy the lean-import assertion at
+  `PLC0415` is off (`pyproject.toml:235`) to satisfy the lean-import assertion at
   `packages/atif-cli/tests/test_lean_import.py:40`, atif-cli's cross-package
   imports sit *inside* command bodies:
   `packages/atif-cli/src/atif_cli/app.py:1024`,
@@ -87,13 +87,13 @@ The limits of this derivation, stated because no index backs it:
   and `packages/atif-cli/src/atif_cli/app.py:317` (`os`).
 
 Enforced gates are why the list is short rather than thin. ruff runs
-`select = ["ALL"]` (`pyproject.toml:216`) at zero, so `F401`, `F811`, `F841` and
+`select = ["ALL"]` (`pyproject.toml:217`) at zero, so `F401`, `F811`, `F841` and
 `ERA001` leave no unused import, no redefinition, no unused local, and no
-commented-out code, with two carve-outs: `pyproject.toml:294`
+commented-out code, with two carve-outs: `pyproject.toml:295`
 (`"**/__init__.py" = ["F401", "E402"]`), and the vendored harbor tree, which
-ruff doesn't lint at all (`pyproject.toml:195`). pyright runs
-`typeCheckingMode = "strict"` (`pyproject.toml:721`) over every `src/` and
-`tests/` tree plus `scripts` and `fuzz` (`pyproject.toml:722-742`) at zero errors, which enforces
+ruff doesn't lint at all (`pyproject.toml:196`). pyright runs
+`typeCheckingMode = "strict"` (`pyproject.toml:722`) over every `src/` and
+`tests/` tree plus `scripts` and `fuzz` (`pyproject.toml:723-743`) at zero errors, which enforces
 `reportUnusedFunction` / `reportUnusedClass` / `reportUnusedVariable` for every
 `_`-prefixed definition unused inside its own file. Neither gate can see a
 *public* symbol that no other module imports, and that gap is exactly what the
@@ -392,7 +392,7 @@ empty:
 ## Dead imports
 
 `__init__.py` files are the only linted files where `F401` is off
-(`pyproject.toml:294`), so outside the vendored harbor tree, which ruff skips,
+(`pyproject.toml:295`), so outside the vendored harbor tree, which ruff skips,
 they're the only place an import with no consumer survives lint (an isolated ruff run of
 `F401`, `F811`, and `F841` over the vendored tree finds none). Two members'
 `__init__.py` files re-export names. atif-converter's vendored
@@ -405,7 +405,7 @@ against upstream. atif-duck's three `__init__.py` files hold the rest, and
 is listed in its file's `__all__`, which is what keeps the statement alive to
 the linter; no tracked file imports any of them through a package `__init__`.
 The members aren't published on their own, but the one atif-sql wheel ships
-`atif_duck` as an importable package (`pyproject.toml:100`), so an installed copy
+`atif_duck` as an importable package (`pyproject.toml:101`), so an installed copy
 can reach the facade although nothing in the repo does.
 
 | Path | Symbol | Imported from |

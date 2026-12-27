@@ -2,7 +2,7 @@
 
 **Use the `atif-sql` command for corpus operations.** This repository ships exactly
 one installable distribution, `atif-sql`, whose only console script is
-`atif-sql = "atif_cli.app:main"` (`pyproject.toml:75`). Every workspace member ships inside that
+`atif-sql = "atif_cli.app:main"` (`pyproject.toml:76`). Every workspace member ships inside that
 one wheel rather than as install targets, and the published name is deliberately split from the
 `atif_cli` module that provides the entry point (`pyproject.toml:16-18`). Install with `uvx atif-sql` or
 `uv tool install atif-sql`; `docs/reference/cli.md` is the primary reference for the surface a user
@@ -36,10 +36,10 @@ A tool call ID can recur when a client replays history. `call.line` and `call.re
 
 What follows documents the **internal seam**: the highest-traffic symbols that one workspace member
 imports from another. That seam is enforced rather than conventional: the root `pyproject.toml`
-declares `[tool.importlinter]` over every root package at `pyproject.toml:590-591`, with an
-`independence` contract at `pyproject.toml:642-645` forbidding atif-converter, atif-corpus, atif-duck,
+declares `[tool.importlinter]` over every root package at `pyproject.toml:591-592`, with an
+`independence` contract at `pyproject.toml:643-646` forbidding atif-converter, atif-corpus, atif-duck,
 atif-models, and atif-embed from importing each other at all, and a `forbidden` contract at
-`pyproject.toml:647-651` limiting atif-analytics to atif-models alone. Every symbol below is a real
+`pyproject.toml:648-652` limiting atif-analytics to atif-models alone. Every symbol below is a real
 declaration read at the cited line; none of them is a supported import path for code outside this
 workspace, and no compatibility promise attaches to any of them. The entries also cover the
 atif-analytics prompt builders that every LLM stage shares inside that member.

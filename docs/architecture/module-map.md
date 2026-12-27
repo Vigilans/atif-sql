@@ -1,6 +1,6 @@
 # atif-sql · Module map
 
-The uv workspace members live under `packages/*`, declared at `pyproject.toml:112`. The root is
+The uv workspace members live under `packages/*`, declared at `pyproject.toml:113`. The root is
 both the workspace and the one published distribution: its `[project]` table builds a single
 `atif-sql` wheel carrying all eight module trees, its dependency list is the union of the members'
 third-party requirements, and it also holds the shared dev dependency-group and the shared tool
@@ -25,7 +25,7 @@ message, fenced in a tag pair whose id is a digest of the text, then the one-lin
 response schemas they bind against are pure domain models whose field descriptions are themselves
 part of the prompt surface (`packages/atif-analytics/src/atif_analytics/domain/models.py:3`). Who
 wrote a user step comes from `atif_analytics.domain.authorship`, a pinned twin of atif-duck's rule
-table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The analytics package depends on atif-models (`pyproject.toml:648`).
+table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The analytics package depends on atif-models (`pyproject.toml:649`).
 
 - `packages/atif-analytics/src/atif_analytics/application/prompts.py`: the task-framing
   system prompts, public constants assembled at
@@ -68,7 +68,7 @@ macros register separately, each only when its backing parquet is populated, bec
 `atif-sql analyze` run is the default state
 (`packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`). It has `domain/` and
 `infrastructure/` but no `application/`, and unlike atif-models, the other member with that shape,
-it carries no layers contract (`pyproject.toml:590`).
+it carries no layers contract (`pyproject.toml:591`).
 
 - `packages/atif-duck/src/atif_duck/infrastructure/registry.py`: the raw readers
   (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:666`), most of the core views
@@ -128,7 +128,7 @@ adapter, the clock, version pins, the DuckDB connection (`packages/atif-cli/src/
 The commands hang off one cyclopts `App`: `@app.command` functions from `convert`
 (`packages/atif-cli/src/atif_cli/app.py:988`) to `schema` (`:3133`), plus the `cron`, `lake`, and
 `corpus` sub-apps registered at `:110-115`, with `main` (`:3207`) exposed as the single console
-script named `atif-sql` (`pyproject.toml:75`). Heavy imports (duckdb, the ATIF models through
+script named `atif-sql` (`pyproject.toml:76`). Heavy imports (duckdb, the ATIF models through
 atif-converter, pydantic through atif-corpus) are deferred into the command bodies that use them so
 `schema`, `--help`, and `--version` stay on a lean import graph that a fresh-interpreter test pins
 (`packages/atif-cli/src/atif_cli/app.py:50-53`). Failures resolve to stable exit codes, 64 for parse,
@@ -344,7 +344,7 @@ a dev dependency, for the identity test only.
 A deliberately narrow seam: a system prompt, a user prompt, and a pydantic schema in; a validated
 instance of that schema out (`packages/atif-models/src/atif_models/domain/ports.py:131`). Its only
 in-repo consumer is atif-analytics, the single edge the `forbidden` contract leaves open
-(`pyproject.toml:648`), and the registry is the only place in the workspace where a Bedrock model id
+(`pyproject.toml:649`), and the registry is the only place in the workspace where a Bedrock model id
 is written down, so a pipeline names a family and a size alias and lets `resolve` pick the id
 (`packages/atif-models/src/atif_models/domain/registry.py:6`, `:239`). Small, medium, and large resolve
 to the GPT-6 models (`gpt-6-luna`, `gpt-6.1-sol`, `gpt-6-astra`) in the openai family, the default,

@@ -26,6 +26,7 @@ dependencies = [
     "pyarrow>=23.0.1",
     "pydantic>=2.13.2",
     "pydantic-settings>=2.13.1",
+    "tzdata>=2024.1; sys_platform == 'win32'",
     # The per-session file source reads compressed artifacts (*.zst).
     "zstandard>=0.25.0",
 ]

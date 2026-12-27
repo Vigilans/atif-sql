@@ -2,7 +2,7 @@
 
 Every process in this system starts as a CLI invocation. There is one console
 script, `atif-sql = "atif_cli.app:main"`
-(`pyproject.toml:75`), and its commands are the complete
+(`pyproject.toml:76`), and its commands are the complete
 initiator set: the nine `@app.command` sites plus the `cron`, `lake`, and `corpus` sub-apps registered at
 `packages/atif-cli/src/atif_cli/app.py:110-115`. No HTTP route, RPC tool, message
 handler, or job queue exists to initiate anything else; the only scheduled

@@ -1,7 +1,7 @@
 # atif-sql · Data flow
 
 The distribution declares exactly one entry point, the console script
-`atif-sql = "atif_cli.app:main"` (`pyproject.toml:75`), and the `main` it names
+`atif-sql = "atif_cli.app:main"` (`pyproject.toml:76`), and the `main` it names
 installs a WARNING-and-up loguru sink and hands control to cyclopts (`packages/atif-cli/src/atif_cli/app.py:3207`).
 Every process below therefore begins as a CLI invocation; there is no HTTP, RPC, or queue surface
 to enter through.
@@ -201,7 +201,7 @@ sequenceDiagram
    reading ahead in the newest-first walk order, and every other session from its files. Without
    a lake, rows are read with stdlib `json` over `<corpus_root>/sessions/<id>/trajectory.json.zst` (or the plain file on an old-layout session);
    atif-analytics declares no DuckDB dependency, and the `forbidden` import contract puts atif-duck
-   out of its reach (`packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:275`, `pyproject.toml:647`).
+   out of its reach (`packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:275`, `pyproject.toml:648`).
    Either way the steps sit behind the reader's bounded memos
    (`packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:492`), and the
    reader labels each session's kind with the same rule `session_outcomes.kind` applies, so
