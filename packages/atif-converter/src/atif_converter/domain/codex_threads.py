@@ -69,13 +69,17 @@ _ROLLOUT_NAME = re.compile(
 )
 
 
+def _rollout_name(source_file: str) -> str:
+    return PurePosixPath(source_file.replace("\\", "/")).name
+
+
 def rollout_ids(name: str) -> tuple[str, str] | None:
     """``(thread id, rollout id)`` a rollout filename carries, or ``None`` for any other name.
 
     The rollout id is what ``history_base.thread_id`` refers to: the segment
     id of a continuation, the thread id of a thread's first rollout.
     """
-    match = _ROLLOUT_NAME.match(PurePosixPath(name).name)
+    match = _ROLLOUT_NAME.match(_rollout_name(name))
     if match is None:
         return None
     thread_id = str(match.group("thread"))
@@ -201,11 +205,11 @@ def assemble_codex_session(
         rollout_id = ids[1] if ids else thread_id
         threads.setdefault(thread_id, []).append(_Rollout(file, thread_id, rollout_id, meta))
     for rollouts in threads.values():
-        rollouts.sort(key=lambda r: PurePosixPath(r.file.source_file).name)
+        rollouts.sort(key=lambda r: _rollout_name(r.file.source_file))
 
     spawned_ids = sorted(
         (thread_id for thread_id in threads if thread_id != root_thread_id),
-        key=lambda thread_id: PurePosixPath(threads[thread_id][0].file.source_file).name,
+        key=lambda thread_id: _rollout_name(threads[thread_id][0].file.source_file),
     )
     records: list[tuple[dict[str, Any], str]] = []
     reverted: list[bool] = []
@@ -313,6 +317,27 @@ def thread_records(stream: CodexSessionStream) -> dict[str, list[int]]:
     return positions
 
 
+_AGENT_ID = re.compile(r'"agent_id"\s*:\s*"([^"\\]+)"')
+
+
+def spawn_evidence(record: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Yield the (agent id, tool call id, link source) triples observed in one rollout item."""
+    body = record.get("payload")
+    if not isinstance(body, dict) or not (call_id := _str(body.get("call_id"))):
+        return []
+    item = body.get("type")
+    if record.get("type") == "event_msg" and item == "collab_agent_spawn_end":
+        child = _str(body.get("new_thread_id"))
+        return [(child, call_id, "spawn_event")] if child else []
+    if record.get("type") == "response_item" and item in (
+        "function_call_output",
+        "custom_tool_call_output",
+    ):
+        text = _output_text(body.get("output"))
+        return [(child, call_id, "tool_output") for child in _AGENT_ID.findall(text)]
+    return []
+
+
 def spawn_links(stream: CodexSessionStream) -> dict[str, tuple[str, str]]:
     """Spawned thread id -> ``(spawning tool call id, link source)``.
 
@@ -325,32 +350,14 @@ def spawn_links(stream: CodexSessionStream) -> dict[str, tuple[str, str]]:
         thread.thread_id: thread.parent_thread_id or stream.root_thread_id
         for thread in stream.spawned
     }
-    patterns = {
-        thread_id: re.compile(r'"agent_id"\s*:\s*"' + re.escape(thread_id) + '"')
-        for thread_id in parents
-    }
     links: dict[str, tuple[str, str]] = {}
+    if not parents:
+        return links
     for record, source_file in stream.records:
-        payload = record.get("payload")
-        if not isinstance(payload, dict):
-            continue
         thread_id = stream.thread_of_file.get(source_file)
-        item_type = payload.get("type")
-        call_id = _str(payload.get("call_id"))
-        if call_id is None:
-            continue
-        if record.get("type") == "event_msg" and item_type == "collab_agent_spawn_end":
-            child = _str(payload.get("new_thread_id"))
+        for child, call_id, kind in spawn_evidence(record):
             if child in parents and parents[child] == thread_id:
-                links.setdefault(child, (call_id, "spawn_event"))
-        elif record.get("type") == "response_item" and item_type in {
-            "function_call_output",
-            "custom_tool_call_output",
-        }:
-            text = _output_text(payload.get("output"))
-            for child, pattern in patterns.items():
-                if child not in links and parents[child] == thread_id and pattern.search(text):
-                    links[child] = (call_id, "tool_output")
+                links.setdefault(child, (call_id, kind))
     return links
 
 
@@ -428,6 +435,7 @@ __all__ = [
     "assemble_codex_session",
     "mark_codex_session",
     "rollout_ids",
+    "spawn_evidence",
     "spawn_links",
     "thread_records",
 ]

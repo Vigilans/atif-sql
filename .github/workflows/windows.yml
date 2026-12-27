@@ -31,6 +31,13 @@ jobs:
           uv run --locked pytest -q
           packages/atif-platform/tests
           packages/atif-converter/tests/test_sqlite_conversion.py
+          packages/atif-converter/tests/test_codex_threads.py
+          packages/atif-converter/tests/test_codex_protocol.py
+          packages/atif-duck/tests/test_codex_views.py
+          packages/atif-duck/tests/test_authorship_twin_pin.py
+          packages/atif-cli/tests/test_authorship_parity.py
+          packages/atif-cli/tests/test_native_transcripts.py
+          packages/atif-cli/tests/test_output.py
           packages/atif-corpus/tests
           packages/atif-cli/tests/test_cron.py
           packages/atif-cli/tests/test_config_toml.py

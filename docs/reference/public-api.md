@@ -1,12 +1,36 @@
 # atif-sql · Public API
 
-**The supported entry point is the `atif-sql` command, not an import.** This repository ships exactly
+**Use the `atif-sql` command for corpus operations.** This repository ships exactly
 one installable distribution, `atif-sql`, whose only console script is
 `atif-sql = "atif_cli.app:main"` (`pyproject.toml:75`). Every workspace member ships inside that
 one wheel rather than as install targets, and the published name is deliberately split from the
 `atif_cli` module that provides the entry point (`pyproject.toml:16-18`). Install with `uvx atif-sql` or
 `uv tool install atif-sql`; `docs/reference/cli.md` is the primary reference for the surface a user
 actually calls.
+
+## Native dialogue index
+
+This fork also ships `atif_cli.transcripts` for Python readers that need physical source positions. Use `claude.discover(root)` to find Claude Code sessions, their subagent files, and ids left only in history.jsonl. Use `codex_store.discover(root)` for active and archived Codex rollouts. The latter joins state when present, exposing `guardian_review` and `memory_mode` without filtering on them. Pass `include_summaries=True` to read memory summaries.
+
+```py
+from pathlib import Path
+
+from atif_cli.transcripts import claude
+
+for session in claude.discover(Path.home() / ".claude"):
+    if session.path is None:
+        continue
+    index = claude.index(session.path, meta_calls=session.meta_calls())
+    for ref in index.subagent_refs:
+        call = index.tool_calls[ref.tool_call_id]
+        print(ref.agent_id, call.line, call.result_line)
+```
+
+A Codex reader groups the files of one thread, taking a `codex.probe(path)` for each. Give `codex.index_thread` a `codex.Snapshot(path, probe.end_line, thread_id, label, segment_id, probe.history_base)` per file. Use `segment_id=None` for the base. Pass a set of paths as `selected` to read only those files, retaining the other snapshots as rollback evidence. For a spawned thread pass `role="spawn"`. The optional `read_parent=codex.parent_reader(parent_snapshots)` checks copied history against a separate parent snapshot.
+
+Each index has `steps`, `tool_calls`, and `subagent_refs`. Read `index.items(start, end)` for the inclusive one-based range in one physical file. A line can supply several ordered blocks or none. `end_line` counts every complete record before filtering. Opaque items and reverted rows count too. A `Gap` in the boundary or dialogue means the range needs verification before a reader records completion. The caller selects ranges and handles redaction.
+
+## Internal package interfaces
 
 What follows documents the **internal seam**: the highest-traffic symbols that one workspace member
 imports from another. That seam is enforced rather than conventional: the root `pyproject.toml`
@@ -546,7 +570,7 @@ def scan_source_root(
 The sessions found under `source_root`, discarding the per-scan diagnostics that the fuller
 `scan_sources` returns.
 
-`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:774-788`
+`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:775-789`
 
 ### TrajectoryValidationError
 

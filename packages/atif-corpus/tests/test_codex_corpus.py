@@ -70,6 +70,20 @@ class TestCodexDiscovery:
         sessions = scan_source_root(codex_source_root, CODEX_LAYOUT)
         assert {session.session_id for session in sessions} == {SESSION_A, SESSION_B}
 
+    @pytest.mark.parametrize("compressed", [False, True])
+    def test_flat_archived_directory_and_pointer_scan(
+        self, tmp_path: Path, *, compressed: bool
+    ) -> None:
+        root = tmp_path / "archived_sessions"
+        path = write_rollout(root, SESSION_A, mtime_ns=STALE_NS, compressed=compressed)
+        flat = path.rename(root / path.name)
+        (root / "history.jsonl").write_text("{}\n")
+        for cache in (None, {}):
+            scan = scan_sources(root, CODEX_LAYOUT, rollout_cache=cache)
+            (session,) = scan.sessions
+            assert session.session_id == SESSION_A
+            assert session.source_files == (str(flat),)
+
     def test_session_id_is_the_filename_uuid_not_the_stem(self, codex_source_root: Path) -> None:
         write_rollout(codex_source_root, SESSION_A, mtime_ns=STALE_NS)
         session = scan_source_root(codex_source_root, CODEX_LAYOUT)[0]

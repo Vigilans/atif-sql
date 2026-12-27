@@ -248,7 +248,8 @@ def _transcript_dirs(
                 and entry.is_dir(follow_symlinks=not confined)
             )
         level = sorted(next_level)
-    if layout.agent is AgentSource.PI and str(source_root) not in unlistable:
+    # Codex also stores rollouts directly under archived_sessions.
+    if layout.agent in (AgentSource.PI, AgentSource.CODEX) and str(source_root) not in unlistable:
         level.append(source_root)
     return level, unlistable
 

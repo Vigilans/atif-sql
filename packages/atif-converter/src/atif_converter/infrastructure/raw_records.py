@@ -48,6 +48,7 @@ import json
 import os
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, override
 
@@ -59,7 +60,7 @@ from atif_converter.domain.source_refs import SourceRecord
 from atif_converter.infrastructure.confined_file import confined_fds
 
 if TYPE_CHECKING:
-    from collections.abc import Buffer, Callable, Generator, Iterable
+    from collections.abc import Buffer, Callable, Generator, Iterable, Iterator
 
     from atif_converter.infrastructure.source_archive import SourceArchiveWriter
 
@@ -87,6 +88,55 @@ def text_stream(binary: io.RawIOBase | io.BufferedIOBase, path: Path) -> io.Text
     return io.TextIOWrapper(
         io.BufferedReader(stream, _HASH_CHUNK_BYTES), encoding="utf-8", newline=""
     )
+
+
+def physical_records(
+    path: Path, *, start: int = 1, end: int | None = None
+) -> Iterator[dict[str, Any]]:
+    """Read an inclusive range of physical JSONL lines, plain or zstd-compressed.
+
+    Unlike the permissive materializer, a range reader cannot skip malformed
+    records without renumbering later evidence. A writer's incomplete final
+    record is left for the next snapshot. LF alone separates JSON values.
+    """
+    if start < 1 or (end is not None and end < 0):
+        msg = "expected a positive start and a nonnegative end"
+        raise ValueError(msg)
+    try:
+        yield from _physical_records(path, start, end)
+    except zstandard.ZstdError as exc:
+        msg = f"invalid compressed transcript: {path}"
+        raise ValueError(msg) from exc
+
+
+def _physical_records(path: Path, start: int, end: int | None) -> Iterator[dict[str, Any]]:
+    with ExitStack() as files:
+        source = files.enter_context(path.open("rb"))
+        stream = source
+        if path.suffix == ".zst":
+            reader = zstandard.ZstdDecompressor().stream_reader(source, read_across_frames=True)
+            stream = files.enter_context(io.BufferedReader(reader))
+        for line, raw in enumerate(islice(stream, start - 1, end), start):
+            try:
+                event = json.loads(raw)
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                if not raw.endswith(b"\n"):
+                    return
+                msg = f"invalid record: {path}#L{line}"
+                raise ValueError(msg) from exc
+            if not isinstance(event, dict):
+                msg = f"expected object: {path}#L{line}"
+                raise TypeError(msg)
+            yield event
+
+
+def physical_snapshot(path: Path, end_line: int) -> list[dict[str, Any]]:
+    """Read the exact inventoried prefix. Refuse truncation and ignore subsequent appends."""
+    rows = list(physical_records(path, end=end_line))
+    if len(rows) != end_line:
+        msg = f"{path} ended before inventoried #L{end_line}"
+        raise ValueError(msg)
+    return rows
 
 
 def discover_session_files(session_jsonl: Path) -> list[Path]:

@@ -220,7 +220,7 @@ proofs are out of scope for the workspace.
   1, side files present (subagents/, *.meta.json).
 - Codex layout: $CODEX_HOME/sessions/<YYYY>/<MM>/<DD>/rollout-<ts>-<thread>[_<segment>].jsonl,
   or the same name zstd-compressed as .jsonl.zst (the plain file wins when both
-  exist), transcript depth 3, no side files. session_id is the root thread's
+  exist). An explicit archived_sessions root can also hold files directly. session_id is the root thread's
   UUID, so it survives the date nesting.
 - A Codex session is every rollout that records it: the thread's continuation
   segments (whose filenames carry the thread UUID) and the rollouts of the

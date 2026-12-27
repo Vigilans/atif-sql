@@ -322,7 +322,7 @@ a dev dependency, for the identity test only.
   imports it (`packages/atif-converter/src/atif_converter/infrastructure/harbor_adapter.py:5-7`).
 - `packages/atif-converter/src/atif_converter/infrastructure/raw_records.py`: the one raw
   reader the census, edges emitter, and enrichment share, with `mutated_files` as the race check
-  (`packages/atif-converter/src/atif_converter/infrastructure/raw_records.py:413`, `:508`).
+  (`packages/atif-converter/src/atif_converter/infrastructure/raw_records.py:463`, `:558`).
 - `packages/atif-converter/src/atif_converter/application/convert_and_audit.py`: the use
   case (`packages/atif-converter/src/atif_converter/application/convert_and_audit.py:242`) and its
   refusal on any mid-window mutation (`:223`).

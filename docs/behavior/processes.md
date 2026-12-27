@@ -29,7 +29,7 @@ Entry point: `packages/atif-cli/src/atif_cli/app.py:1211`
 4. Scan the source root for main transcripts and every side-file, then fold
    sessions living under a directory that would not list into the unreadable
    set using the watermark as the only record of what lived there:
-   `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:264`,
+   `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:265`,
    `packages/atif-corpus/src/atif_corpus/application/materialize.py:1281`.
 5. Guard, then retain sourceless sessions: zero scanned sessions over a corpus
    holding this agent's sessions raises `SuspiciousEmptyScanError` instead of
