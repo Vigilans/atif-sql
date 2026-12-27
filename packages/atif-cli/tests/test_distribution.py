@@ -2,7 +2,7 @@
 
 """The published distribution is ONE wheel, and its metadata cannot drift.
 
-atif-sql ships as a single distribution carrying all seven module trees, so the
+atif-sql ships as a single distribution carrying every member module tree, so the
 root manifest's `[project.dependencies]` is the ONLY thing an installer sees. It
 cannot be derived at build time — hatchling reads it verbatim — which makes it a
 hand-maintained list, and a hand-maintained list with no test is the drift
@@ -156,7 +156,7 @@ def test_root_requires_no_sibling_distribution() -> None:
 
 
 def test_every_member_module_is_in_the_wheel() -> None:
-    """The wheel's `packages` list covers all seven trees, and names them correctly.
+    """The wheel's `packages` list covers every member tree, and names them correctly.
 
     Development puts every module on `sys.path` regardless, so an omission here
     is invisible to every other gate and shows up only as a missing module in an

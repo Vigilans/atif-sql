@@ -35,11 +35,11 @@ per run, per pipeline) is stated per row.
 | A JSONL line that is not valid JSON is not a record; a line that parses to a non-object is kept for the converter, as harbor keeps it, and only the audit's record pairs drop it | Conversion | `packages/atif-converter/src/atif_converter/infrastructure/raw_records.py:199-202`, `packages/atif-converter/src/atif_converter/infrastructure/raw_records.py:316` | invalid JSON: silent drop, DEBUG log (same policy as harbor) |
 | An agent step and an assistant-record group pair up only when their tool ids intersect, or when BOTH sides carry no tool ids | Conversion | `packages/atif-converter/src/atif_converter/domain/enrichment.py:304-318`; test `packages/atif-converter/tests/test_enrichment.py:331` | refuse: attribution stops at that step, `enrichment_truncated_at_step` recorded, WARNING logged |
 | A user step and a user text record pair up only while the record's harbor-derived text equals the step's message | Conversion | `packages/atif-converter/src/atif_converter/domain/enrichment.py:347-360`; test `packages/atif-converter/tests/test_enrichment.py:372` | refuse: same truncation marker, WARNING logged |
-| A session materializes only once its newest source mtime is at least `quiesce_seconds` old (default 300 seconds of source silence, per session) | Corpus | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:84` and `packages/atif-corpus/src/atif_corpus/domain/sessions.py:218-219`; tests `packages/atif-corpus/tests/test_domain.py:40` (inclusive boundary) and `packages/atif-corpus/tests/test_domain.py:98` | deferred into `skipped_live`; revisited next pass |
-| A source mtime in the FUTURE never satisfies the quiescence threshold | Corpus | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:106-114`; test `packages/atif-corpus/tests/test_domain.py:45` | stays skipped, plus a WARNING every pass once the mtime is more than `future_warn_seconds` (1 second) ahead, so the starvation is visible |
-| `watermark.json` must parse as a mapping of path to int | Corpus | `packages/atif-corpus/src/atif_corpus/application/materialize.py:424-452` | degrade to empty (one full re-materialization pass), WARNING logged, never a refusal to sync |
-| A scan finding zero sessions while the corpus holds materialized ones (with every source directory listed) is not a deletion | Corpus | `packages/atif-corpus/src/atif_corpus/application/materialize.py:179` and `packages/atif-corpus/src/atif_corpus/application/materialize.py:1661-1667`; test `packages/atif-corpus/tests/test_materialize.py:380` | raise `SuspiciousEmptyScanError`; nothing is marked source-removed |
-| Only a genuine `FileNotFoundError` proves a source vanished; any other `OSError` means unreadable | Corpus | `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:113-125` and `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:264-273`; test `packages/atif-corpus/tests/test_materialize.py:909` | session lands in `SourceScan.unreadable`, is never ghosted, and its watermark entries are retained |
+| A session materializes only once its newest source mtime is at least `quiesce_seconds` old (default 300 seconds of source silence, per session) | Corpus | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:85` and `packages/atif-corpus/src/atif_corpus/domain/sessions.py:219-220`; tests `packages/atif-corpus/tests/test_domain.py:40` (inclusive boundary) and `packages/atif-corpus/tests/test_domain.py:98` | deferred into `skipped_live`; revisited next pass |
+| A source mtime in the FUTURE never satisfies the quiescence threshold | Corpus | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:107-115`; test `packages/atif-corpus/tests/test_domain.py:45` | stays skipped, plus a WARNING every pass once the mtime is more than `future_warn_seconds` (1 second) ahead, so the starvation is visible |
+| `watermark.json` must parse as a mapping of path to int | Corpus | `packages/atif-corpus/src/atif_corpus/application/materialize.py:426-454` | degrade to empty (one full re-materialization pass), WARNING logged, never a refusal to sync |
+| A scan finding zero sessions while the corpus holds materialized ones (with every source directory listed) is not a deletion | Corpus | `packages/atif-corpus/src/atif_corpus/application/materialize.py:181` and `packages/atif-corpus/src/atif_corpus/application/materialize.py:1645-1651`; test `packages/atif-corpus/tests/test_materialize.py:381` | raise `SuspiciousEmptyScanError`; nothing is marked source-removed |
+| Only a genuine `FileNotFoundError` proves a source vanished; any other `OSError` means unreadable | Corpus | `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:113-125` and `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:264-273`; test `packages/atif-corpus/tests/test_materialize.py:895` | session lands in `SourceScan.unreadable`, is never ghosted, and its watermark entries are retained |
 | A `pipeline` added to the retry queue must be one of the contract names in `PIPELINE_NAMES` (the tuple the checkpoint module defines) | Analytics | `packages/atif-analytics/src/atif_analytics/infrastructure/sqlite_state/retry_queue.py:96-98`, `packages/atif-analytics/src/atif_analytics/infrastructure/sqlite_state/checkpointer.py:37-44`; tests `packages/atif-analytics/tests/test_state.py:145` and `packages/atif-analytics/tests/test_state.py:150` | raise `ValueError` |
 | Every LLM-output `confidence` is bounded to the closed interval 0.0 to 1.0 (dimensionless, per emitted row) | Analytics | `packages/atif-analytics/src/atif_analytics/domain/models.py:68-71`, `packages/atif-analytics/src/atif_analytics/domain/models.py:148-151`, `packages/atif-analytics/src/atif_analytics/domain/models.py:240-243`, `packages/atif-analytics/src/atif_analytics/domain/models.py:344-347` | pydantic `ValidationError` at `model_validate`, translated to `ProviderUnavailable` by either adapter (`packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:242-246`, `packages/atif-models/src/atif_models/infrastructure/anthropic_bedrock.py:284-288`); the unit goes to the retry queue |
 | Every categorical LLM-output field is a closed `Literal` union, and free text is length-capped (goal 280 chars, rationale 200 chars, evidence 280 chars, summary 280 chars, a turn uuid 64 chars) | Analytics | `packages/atif-analytics/src/atif_analytics/domain/models.py:37`, `packages/atif-analytics/src/atif_analytics/domain/models.py:58-61`, `packages/atif-analytics/src/atif_analytics/domain/models.py:84-87`, `packages/atif-analytics/src/atif_analytics/domain/models.py:230-233`, `packages/atif-analytics/src/atif_analytics/domain/models.py:322-325`, `packages/atif-analytics/src/atif_analytics/domain/models.py:333-336` | same pydantic rejection path |
@@ -62,8 +62,8 @@ per run, per pipeline) is stated per row.
 | Every macro parameter name must have an `ARG_EXEMPLARS` entry | SQL surface | `packages/atif-duck/src/atif_duck/domain/examples.py:59-76`, `packages/atif-duck/src/atif_duck/domain/examples.py:161-171`; test `packages/atif-duck/tests/test_examples.py:218` | `build_examples()` raises; the drift test fails with it |
 | Every catalog object must yield a runnable example or carry a documented `EXCLUSIONS` entry | SQL surface | `packages/atif-duck/src/atif_duck/domain/examples.py:95-100`; test `packages/atif-duck/tests/test_examples.py:190` | drift test fails |
 | A materialized session dir with no `meta.json` is incomplete | SQL surface | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:678-683`, `packages/atif-duck/src/atif_duck/infrastructure/registry.py:742-748`, `packages/atif-duck/src/atif_duck/infrastructure/registry.py:566-571`; test `packages/atif-duck/tests/test_duck_views.py:690` | excluded from every view, plus one WARNING per skipped dir so the exclusion is observable |
-| A real `embed` run needs an explicit scope: `--limit N` or `--all` | CLI | `packages/atif-cli/src/atif_cli/app.py:2022-2032` | exit 64 with the hint naming both flags and `--dry-run` |
-| `search` against an empty embeddings store is not a zero-result query | CLI | `packages/atif-cli/src/atif_cli/app.py:2274-2302` | exit 2 with the hint `atif-sql embed --all --no-dry-run` |
+| A real `embed` run needs an explicit scope: `--limit N` or `--all` | CLI | `packages/atif-cli/src/atif_cli/app.py:2027-2037` | exit 64 with the hint naming both flags and `--dry-run` |
+| `search` against an empty embeddings store is not a zero-result query | CLI | `packages/atif-cli/src/atif_cli/app.py:2279-2307` | exit 2 with the hint `atif-sql embed --all --no-dry-run` |
 
 Notes on two rows above. The strict-JSON transform in
 `packages/atif-models/src/atif_models/domain/schema.py:6-11` is a *rewriting* validation
@@ -99,19 +99,19 @@ pinned by `packages/atif-models/tests/test_anthropic_provider.py:112` and
 
 | Invariant | Where enforced | Citation |
 | --- | --- | --- |
-| A reader never observes a torn artifact SET: all the artifacts are written into `<corpus_root>/.staging/` and the whole directory is swapped in by rename | Application code | `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:165-204`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:627-632`; tests `packages/atif-corpus/tests/test_atomic.py:85`, `packages/atif-corpus/tests/test_materialize.py:435` |
-| `meta.json` is written LAST inside the staging directory, and it is the marker `atif-duck` gates every reader on | Application code, both sides | `packages/atif-corpus/src/atif_corpus/application/materialize.py:706-731`, `packages/atif-duck/src/atif_duck/infrastructure/registry.py:742-748`; test `packages/atif-duck/tests/test_duck_views.py:690` |
-| Persistence order matches write order: each artifact is fsynced before the rename that publishes it, and the parent directory after | Application code | `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:72-103`, `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:51-69`; tests `packages/atif-corpus/tests/test_atomic.py:131`, `packages/atif-corpus/tests/test_atomic.py:149`, `packages/atif-corpus/tests/test_atomic.py:194` |
-| A kill inside the swap window leaves the session dir MISSING rather than torn, and the next pass force-replans it | Application code | `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:180-189`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1017-1052`; tests `packages/atif-corpus/tests/test_materialize.py:881`, `packages/atif-corpus/tests/test_domain.py:216` |
-| Only sessions that materialized successfully (or converted to nothing) advance their watermark entries, so a failed session stays stale and is retried | Application code | `packages/atif-corpus/src/atif_corpus/application/materialize.py:1310-1357`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1776-1779`; test `packages/atif-corpus/tests/test_materialize.py:422` |
-| A VANISHED source path keeps its watermark entry unless the owning session succeeded this pass or left the scan entirely; the retained entry IS the staleness signal | Application code | `packages/atif-corpus/src/atif_corpus/application/materialize.py:1341-1352`; tests `packages/atif-corpus/tests/test_materialize.py:218` and `packages/atif-corpus/tests/test_materialize.py:254` |
-| `owns_path` is the single definition of a session's watermark scope, so staleness and retention can never disagree about which entries belong to a session | Application code | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:139`; tests `packages/atif-corpus/tests/test_domain.py:191`, `packages/atif-corpus/tests/test_domain.py:202`, `packages/atif-corpus/tests/test_domain.py:207` |
+| A reader never observes a torn artifact SET: all the artifacts are written into `<corpus_root>/.staging/` and the whole directory is swapped in by rename | Application code | `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:166-205`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:629-634`; tests `packages/atif-corpus/tests/test_atomic.py:85`, `packages/atif-corpus/tests/test_materialize.py:436` |
+| `meta.json` is written LAST inside the staging directory, and it is the marker `atif-duck` gates every reader on | Application code, both sides | `packages/atif-corpus/src/atif_corpus/application/materialize.py:708-733`, `packages/atif-duck/src/atif_duck/infrastructure/registry.py:742-748`; test `packages/atif-duck/tests/test_duck_views.py:690` |
+| Persistence order matches write order: each artifact is fsynced before the rename that publishes it, and the parent directory after | Application code | `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:73-104`, `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:52-70`; tests `packages/atif-corpus/tests/test_atomic.py:131`, `packages/atif-corpus/tests/test_atomic.py:152`, `packages/atif-corpus/tests/test_atomic.py:200` |
+| A kill inside the swap window leaves the session dir MISSING rather than torn, and the next pass force-replans it | Application code | `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:181-190`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1001-1036`; tests `packages/atif-corpus/tests/test_materialize.py:867`, `packages/atif-corpus/tests/test_domain.py:216` |
+| Only sessions that materialized successfully (or converted to nothing) advance their watermark entries, so a failed session stays stale and is retried | Application code | `packages/atif-corpus/src/atif_corpus/application/materialize.py:1294-1341`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1760-1763`; test `packages/atif-corpus/tests/test_materialize.py:423` |
+| A VANISHED source path keeps its watermark entry unless the owning session succeeded this pass or left the scan entirely; the retained entry IS the staleness signal | Application code | `packages/atif-corpus/src/atif_corpus/application/materialize.py:1325-1336`; tests `packages/atif-corpus/tests/test_materialize.py:219` and `packages/atif-corpus/tests/test_materialize.py:255` |
+| `owns_path` is the single definition of a session's watermark scope, so staleness and retention can never disagree about which entries belong to a session | Application code | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:140`; tests `packages/atif-corpus/tests/test_domain.py:191`, `packages/atif-corpus/tests/test_domain.py:202`, `packages/atif-corpus/tests/test_domain.py:207` |
 | Only an exactly equal `mtime_ns` counts as unchanged; an mtime that moved BACKWARDS is `modified` | Application code | `packages/atif-corpus/src/atif_corpus/domain/watermark.py:61-76`; test `packages/atif-corpus/tests/test_domain.py:86` |
-| A staging entry is removed only when EVERY pid its name carries is proven gone; only `ProcessLookupError` proves that | Application code | `packages/atif-corpus/src/atif_corpus/application/materialize.py:944-1014`; tests `packages/atif-corpus/tests/test_materialize.py:518`, `packages/atif-corpus/tests/test_materialize.py:546`, `packages/atif-corpus/tests/test_materialize.py:570` |
-| One broken transcript never aborts a corpus sync: the port may raise anything, and the pass records the failure and continues | Application code | `packages/atif-corpus/src/atif_corpus/domain/ports.py:101-107`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:793-798`; test `packages/atif-corpus/tests/test_materialize.py:405` |
-| The domain reads no clock: `now_ns` is always passed in, so identical inputs always yield an identical plan | Application code | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:18-21`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:104-110`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1625`; test `packages/atif-corpus/tests/test_domain.py:145` |
-| Every plan partition is sorted by session id, so the same scan yields the same work order, log output, and failure ordering | Application code | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:121-123`, `packages/atif-corpus/src/atif_corpus/domain/sessions.py:212`; test `packages/atif-corpus/tests/test_domain.py:145` |
-| The corpus root `~/.claude` maps to the reserved slug `default` and `~/.codex/sessions` to `codex`; every other root is `<sanitized-dirname>-<8 hex of sha256 of the resolved path>` | Application code | `packages/atif-corpus/src/atif_corpus/domain/slug.py:32`, `packages/atif-corpus/src/atif_corpus/domain/slug.py:40`, `packages/atif-corpus/src/atif_corpus/domain/slug.py:65-72`; tests `packages/atif-corpus/tests/test_slug.py:25`, `packages/atif-corpus/tests/test_slug.py:30`, `packages/atif-corpus/tests/test_slug.py:44`, `packages/atif-corpus/tests/test_slug.py:52` |
+| A staging entry is removed only when EVERY pid its name carries is proven gone by the platform process probe | Application code | `packages/atif-corpus/src/atif_corpus/application/materialize.py:946-998`; tests `packages/atif-corpus/tests/test_materialize.py:519`, `packages/atif-corpus/tests/test_materialize.py:547`, `packages/atif-corpus/tests/test_materialize.py:571` |
+| One broken transcript never aborts a corpus sync: the port may raise anything, and the pass records the failure and continues | Application code | `packages/atif-corpus/src/atif_corpus/domain/ports.py:101-107`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:795-800`; test `packages/atif-corpus/tests/test_materialize.py:406` |
+| The domain reads no clock: `now_ns` is always passed in, so identical inputs always yield an identical plan | Application code | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:18-21`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:104-110`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1609`; test `packages/atif-corpus/tests/test_domain.py:145` |
+| Every plan partition is sorted by session id, so the same scan yields the same work order, log output, and failure ordering | Application code | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:122-124`, `packages/atif-corpus/src/atif_corpus/domain/sessions.py:213`; test `packages/atif-corpus/tests/test_domain.py:145` |
+| The corpus root `~/.claude` maps to the reserved slug `default` and `~/.codex/sessions` to `codex`; every other root is `<sanitized-dirname>-<8 hex of sha256 of the resolved path>` | Application code | `packages/atif-corpus/src/atif_corpus/domain/slug.py:32`, `packages/atif-corpus/src/atif_corpus/domain/slug.py:40`, `packages/atif-corpus/src/atif_corpus/domain/slug.py:65-72`; tests `packages/atif-corpus/tests/test_slug.py:26`, `packages/atif-corpus/tests/test_slug.py:31`, `packages/atif-corpus/tests/test_slug.py:45`, `packages/atif-corpus/tests/test_slug.py:61` |
 | The per-session artifact filenames and the watermark filename are fixed by the contract | Application code | `packages/atif-corpus/src/atif_corpus/domain/layout.py:18-25`; test `packages/atif-corpus/tests/test_domain.py:245` |
 
 ### Analytics
@@ -159,7 +159,7 @@ pinned by `packages/atif-models/tests/test_anthropic_provider.py:112` and
 | Both `cost_estimate` counters filter on `model_name IS NOT NULL`, because user steps carry no model and would otherwise make every session look like a pricing gap | Application code | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2033-2038`; test `packages/atif-duck/tests/test_duck_views.py:425` |
 | An absent or unattachable Lance store degrades to an empty `message_embeddings` TABLE with the right schema, so `semantic_search` always binds | Application code | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1730-1761`; tests `packages/atif-duck/tests/test_vss.py:209` and `packages/atif-duck/tests/test_vss.py:345` |
 | Exit codes are a stable wire contract: `EXIT_CODES` is the workspace's one table, atif-converter carries no codes of its own (`convert` translates its typed errors), and no number is ever reassigned, so the retired `harbor_missing` keeps 127 | Application code | `packages/atif-cli/src/atif_cli/errors.py:5-17`, `packages/atif-cli/src/atif_cli/errors.py:29-66` |
-| `terminal` versus transient decides the `embed` exit code, so an unattended lane can stop retrying instead of burning identical ticks | Application code | `packages/atif-embed/src/atif_embed/domain/errors.py:17-26`, `packages/atif-cli/src/atif_cli/app.py:2059-2073` |
+| `terminal` versus transient decides the `embed` exit code, so an unattended lane can stop retrying instead of burning identical ticks | Application code | `packages/atif-embed/src/atif_embed/domain/errors.py:17-26`, `packages/atif-cli/src/atif_cli/app.py:2064-2078` |
 
 ## Calculations
 
@@ -175,9 +175,9 @@ pinned by `packages/atif-models/tests/test_anthropic_provider.py:112` and
 | Retry backoff delay | attempt counter | `min(2 ** attempts, 60)` MINUTES, per `(pipeline, unit_id)`: 2, 4, 8, 16, 32, capped at 60 | `packages/atif-analytics/src/atif_analytics/infrastructure/sqlite_state/retry_queue.py:78-81`; test `packages/atif-analytics/tests/test_state.py:102` |
 | Bedrock call retry schedule | the raised exception | up to 10 attempts, exponential wait with multiplier 2, minimum 2 SECONDS and maximum 60 SECONDS, only for `RETRY_CODES` and network errors | `packages/atif-models/src/atif_models/infrastructure/openai_bedrock.py:183-189`, `packages/atif-models/src/atif_models/infrastructure/anthropic_bedrock.py:221-227`, `packages/atif-models/src/atif_models/infrastructure/bedrock_common.py:66-73`; tests `packages/atif-models/tests/test_openai_provider.py:324` and `packages/atif-models/tests/test_anthropic_provider.py:288` |
 | Parquet write chunk size | `batch_size` (default 96 units) | `max(batch_size * 4, 256)` ROWS per part (bounds crash loss, not spend) | `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:257-265` |
-| Quiescence age test | newest source `mtime_ns`, `now_ns`, `quiesce_seconds` | boolean: `now_ns - newest_mtime_ns >= quiesce_seconds * 1_000_000_000` | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:106-114`; test `packages/atif-corpus/tests/test_domain.py:40` |
+| Quiescence age test | newest source `mtime_ns`, `now_ns`, `quiesce_seconds` | boolean: `now_ns - newest_mtime_ns >= quiesce_seconds * 1_000_000_000` | `packages/atif-corpus/src/atif_corpus/domain/sessions.py:107-115`; test `packages/atif-corpus/tests/test_domain.py:40` |
 | Source delta between two scans | two `path` to `mtime_ns` maps | added / modified / removed sorted tuples; `touched` is added then modified | `packages/atif-corpus/src/atif_corpus/domain/watermark.py:57-76`; test `packages/atif-corpus/tests/test_domain.py:76` |
-| Corpus slug | a corpus root path | `default` for `~/.claude`, `codex` for `~/.codex/sessions`, else `<sanitized-dirname (<= 32 chars)>-<8 hex of sha256>` | `packages/atif-corpus/src/atif_corpus/domain/slug.py:65-72`; test `packages/atif-corpus/tests/test_slug.py:44` |
+| Corpus slug | a corpus root path | `default` for `~/.claude`, `codex` for `~/.codex/sessions`, else `<sanitized-dirname (<= 32 chars)>-<8 hex of sha256>` | `packages/atif-corpus/src/atif_corpus/domain/slug.py:65-72`; test `packages/atif-corpus/tests/test_slug.py:45` |
 | Loss accounting for one session | raw record counts by `RecordType`, side-file classification, and the count of records kept as `session_events` rows | `records_converted` (user plus assistant records), `records_captured`, `records_dropped` (total minus converted minus captured), `gaps_observed` | `packages/atif-converter/src/atif_converter/application/convert_and_audit.py:137-172`, `packages/atif-converter/src/atif_converter/domain/fidelity.py:170-173` |
 | Completed human-to-AI exchange count | a session's `StepEvent` list | integer pair count, the perceived-error eligibility input | `packages/atif-analytics/src/atif_analytics/domain/transcript.py:397-421`; test `packages/atif-analytics/tests/test_perceived.py:63` |
 | Content stamp for an embeddable text | the exact text sent to the embedder | blake2b digest, 16 bytes hex-encoded (128 bits) | `packages/atif-embed/src/atif_embed/domain/text_stamp.py:26-40` |
@@ -224,7 +224,7 @@ perceived pipeline admits a session only at 2 or more pairs
   explicit-scope gate under Embeddings and the SQL surface is what keeps a mistyped `embed`
   from spending. `packages/atif-analytics/src/atif_analytics/application/analyze.py:50`,
   `packages/atif-analytics/src/atif_analytics/application/use_cases/perceived.py:366`,
-  `packages/atif-cli/src/atif_cli/app.py:1731`,
+  `packages/atif-cli/src/atif_cli/app.py:1736`,
   `packages/atif-embed/src/atif_embed/application/embed.py:71`.
 - **Session ceiling:** each LLM pipeline admits at most `llm_max_sessions_per_run`
   sessions per run (default 50, newest-first so fresh sessions win), enforced DURING the
@@ -293,25 +293,24 @@ perceived pipeline admits a session only at 2 or more pairs
 - **Force overrides staleness only, never quiescence:** a live session is not converted
   even under `--force`, because converting a half-written transcript produces a WRONG
   artifact rather than a stale one.
-  `packages/atif-corpus/src/atif_corpus/domain/sessions.py:183-185`, `packages/atif-corpus/src/atif_corpus/domain/sessions.py:218-220`; tests
+  `packages/atif-corpus/src/atif_corpus/domain/sessions.py:184-186`, `packages/atif-corpus/src/atif_corpus/domain/sessions.py:219-221`; tests
   `packages/atif-corpus/tests/test_domain.py:117`,
-  `packages/atif-corpus/tests/test_materialize.py:160`.
+  `packages/atif-corpus/tests/test_materialize.py:161`.
 - **Nothing is deleted, and marking is all-or-nothing per pass:** a session whose source
   vanished keeps its artifacts and is marked `source_present: false`; when ANY source
   directory could not be listed, marking is skipped entirely for the pass, because absence
   is not evidence of deletion without a complete picture of what exists.
-  `packages/atif-corpus/src/atif_corpus/application/materialize.py:1668-1690`; tests
-  `packages/atif-corpus/tests/test_materialize.py:698` and `packages/atif-corpus/tests/test_materialize.py:736`.
+  `packages/atif-corpus/src/atif_corpus/application/materialize.py:1652-1674`; tests
+  `packages/atif-corpus/tests/test_materialize.py:699` and `packages/atif-corpus/tests/test_materialize.py:734`.
 - **A `--sessions` filter never widens marking:** source-removal marking keys off the FULL
   scan, so an unplanned session is never marked just because it was not planned.
-  `packages/atif-corpus/src/atif_corpus/application/materialize.py:1563-1571`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1679-1690`; test `packages/atif-corpus/tests/test_materialize.py:368`.
-- **Staging sweep errs toward keeping:** a signal delivered, a `PermissionError`, or any
-  unexpected `OSError` all answer "do not delete", and a recycled pid only means the sweep
-  skips debris a later pass collects. `packages/atif-corpus/src/atif_corpus/application/materialize.py:953-968`; test
-  `packages/atif-corpus/tests/test_materialize.py:570`.
+  `packages/atif-corpus/src/atif_corpus/application/materialize.py:1547-1555`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1663-1674`; test `packages/atif-corpus/tests/test_materialize.py:369`.
+- **Staging sweep errs toward keeping:** an inconclusive process probe retains the entry, and a recycled pid only means the sweep
+  skips debris a later pass collects. `packages/atif-platform/src/atif_platform/locks.py:32-42`; test
+  `packages/atif-corpus/tests/test_materialize.py:571`.
 - **Corrupt state degrades, never refuses:** an unreadable or wrong-shaped
   `watermark.json` is treated as unmaterialized, costing one full pass, which is always
-  safe. `packages/atif-corpus/src/atif_corpus/application/materialize.py:424-452`.
+  safe. `packages/atif-corpus/src/atif_corpus/application/materialize.py:426-454`.
 
 ### Embeddings and the SQL surface
 
@@ -320,10 +319,10 @@ perceived pipeline admits a session only at 2 or more pairs
   so an unattended lane exits 78 and suppresses retries instead of burning identical
   ticks. `packages/atif-embed/src/atif_embed/domain/embedding_guard.py:3-18`,
   `packages/atif-embed/src/atif_embed/domain/errors.py:29-41`,
-  `packages/atif-cli/src/atif_cli/app.py:2059-2073`.
+  `packages/atif-cli/src/atif_cli/app.py:2064-2078`.
 - **Embed requires an explicit scope:** a bare `atif-sql embed` is a real run and exits 64,
   so a full backfill cannot happen from a mistyped command; `--dry-run` needs no scope
-  because it spends nothing. `packages/atif-cli/src/atif_cli/app.py:1978-1982`, `packages/atif-cli/src/atif_cli/app.py:2022-2032`.
+  because it spends nothing. `packages/atif-cli/src/atif_cli/app.py:1983-1987`, `packages/atif-cli/src/atif_cli/app.py:2027-2037`.
 - **`skip_vss` escape hatch:** registration can skip both the `message_embeddings` view
   and the `semantic_search` macro, because the backfill writes the store the view reads
   and binding it first would be circular. `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2223-2229`;
@@ -343,9 +342,9 @@ perceived pipeline admits a session only at 2 or more pairs
 - **Cron lanes, split by cost:** `materialize` every 10 minutes (cheap incremental),
   `llm` once daily at 10:20 (the lane that spends), and `compact` nightly at 03:40 (lake
   maintenance, then one timed vector scan per corpus).
-  `packages/atif-cli/src/atif_cli/cron.py:43-51`.
+  `packages/atif-cli/src/atif_cli/cron.py:44-52`.
 - **`cron install` never writes a crontab:** it prints the block for a human to paste,
-  after checking `crontab -l`. `packages/atif-cli/src/atif_cli/cron.py:186-203`.
+  after checking `crontab -l`. `packages/atif-cli/src/atif_cli/cron.py:188-205`.
 
 ## See also
 

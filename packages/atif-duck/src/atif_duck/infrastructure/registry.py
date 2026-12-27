@@ -18,7 +18,7 @@ Design notes
   the dict or it silently disappears (the strict-filter lesson). Listing the
   fields also skips JSON schema inference — the dominant cost on a large
   corpus, otherwise paid on every ``DESCRIBE``/view bind.
-* ``filename=true`` + a path regexp derive ``session_id_path`` from the
+* ``filename=true`` + the parent directory name give ``session_id_path`` from the
   ``sessions/<id>/`` directory, which is the canonical session key (the
   in-document ``session_id`` is advisory; the directory name is what
   atif-corpus keyed the materialization on).
@@ -414,7 +414,7 @@ def _register_events_json(con: duckdb.DuckDBPyConnection, paths: Sequence[Path])
     con.execute(
         f"""
         CREATE OR REPLACE TEMP TABLE {_RAW_SESSION_EVENTS_JSON_TABLE} AS
-        SELECT regexp_extract(filename, '/sessions/([^/]+)/session_events\\.jsonl(\\.zst)?$', 1)
+        SELECT parse_path(filename, 'system')[-2]
                    AS session_id,
                {render(EVENT_COLUMNS)}
         FROM (
@@ -757,7 +757,7 @@ def register_raw(
                 CREATE OR REPLACE TEMP TABLE {_RAW_META_TABLE} AS
                 SELECT *,
                        filename AS meta_path,
-                       regexp_extract(filename, '/sessions/([^/]+)/meta\\.json$', 1)
+                       parse_path(filename, 'system')[-2]
                            AS session_id_path
                 FROM read_json(
                     ?,
@@ -858,7 +858,7 @@ def register_raw(
                 CREATE OR REPLACE TEMP TABLE {_RAW_TRAJECTORIES_JSON_TABLE} AS
                 SELECT *,
                        regexp_replace(filename, '\\.zst$', '') AS trajectory_path,
-                       regexp_extract(filename, '/sessions/([^/]+)/trajectory\\.json(\\.zst)?$', 1)
+                       parse_path(filename, 'system')[-2]
                            AS session_id_path
                 FROM read_json(
                     ?,
@@ -947,7 +947,7 @@ def register_raw(
                 SELECT * FROM (
                     SELECT *,
                            regexp_replace(filename, '\\.zst$', '') AS edges_path,
-                           regexp_extract(filename, '/sessions/([^/]+)/edges\\.jsonl(\\.zst)?$', 1)
+                           parse_path(filename, 'system')[-2]
                                AS session_id_path
                     FROM read_json(
                         ?,
@@ -973,7 +973,7 @@ def register_raw(
                 SELECT * FROM (
                     SELECT *,
                            filename AS report_path,
-                           regexp_extract(filename, '/sessions/([^/]+)/loss_report\\.json$', 1)
+                           parse_path(filename, 'system')[-2]
                                AS session_id_path
                     FROM read_json(
                         ?,

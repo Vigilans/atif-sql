@@ -243,7 +243,8 @@ def _cgroup_memory() -> tuple[int | None, int | None]:
 def _host_memory() -> tuple[int, int]:
     """``(physical, available)`` bytes this process can use.
 
-    Physical comes from ``os.sysconf``. Available is Linux's ``MemAvailable``
+    Windows reports both through GlobalMemoryStatusEx. On POSIX,
+    physical comes from ``os.sysconf``. Available is Linux's ``MemAvailable``
     from ``/proc/meminfo`` (what a new allocation can really get, reclaimable
     page cache included); where that file is absent (macOS) available is
     taken as physical. A cgroup v2 ``memory.max`` below either one lowers it
@@ -251,6 +252,10 @@ def _host_memory() -> tuple[int, int]:
     capped by its cgroup that sized itself from the host would be OOM-killed
     instead of spilling.
     """
+    if sys.platform == "win32":
+        from atif_platform.windows import host_memory
+
+        return host_memory()
     physical = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     available = physical
     try:

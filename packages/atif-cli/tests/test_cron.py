@@ -136,7 +136,7 @@ class TestInstallCommand:
     ) -> None:
         install(script=scripts_tree)
         out = capsys.readouterr().out
-        assert str(scripts_tree) in out
+        assert scripts_tree.as_posix() in out
         assert "*/10 * * * *" in out
         assert "20 10 * * *" in out
         assert "crontab -l" in out  # points the human at the check-first step
@@ -192,12 +192,12 @@ class TestStatusCommand:
     def test_held_lock_reported_with_holder_pid(
         self, scripts_tree: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        import fcntl
+        from atif_platform.locks import lock_exclusive
 
         run_dir = scripts_tree.parent / ".run"
         (run_dir / "atif-sql-refresh-llm.pid").write_text("4242\n")
         with (run_dir / "atif-sql-refresh-llm.lock").open("w") as holder:
-            fcntl.flock(holder, fcntl.LOCK_EX)
+            lock_exclusive(holder.fileno())
             status(script=scripts_tree, fmt=OutputFormat.JSON)
         payload = json.loads(capsys.readouterr().out)
         llm = next(lane for lane in payload["lanes"] if lane["lane"] == "llm")

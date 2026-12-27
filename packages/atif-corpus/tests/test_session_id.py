@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -36,9 +37,7 @@ from atif_corpus.infrastructure.scanner import scan_sources
 _PACKAGES_DIR = Path(__file__).resolve().parents[2]
 _DUCK_SESSION_ID = _PACKAGES_DIR / "atif-duck" / "src" / "atif_duck" / "domain" / "session_id.py"
 
-#: Every shape the boundary must refuse. The 256-character name is the one
-#: shape a filesystem refuses too (ext4 caps a name at 255 bytes), so it is
-#: exercised on the pure function only; the others are also written to disk.
+#: The pure rule covers all names, including ones the filesystem cannot create.
 REJECTED_NAMES: dict[str, str] = {
     "single quote": "o'brien",
     "double quote": 'say "hi"',
@@ -116,8 +115,12 @@ class TestTwinPin:
         assert SESSION_ID_MAX_CHARS == 255
 
 
-#: The rejected names a Linux filesystem will accept as a filename.
-ON_DISK_REJECTED = {label: name for label, name in REJECTED_NAMES.items() if label != "256 chars"}
+#: Only names the local filesystem can represent are also checked on disk.
+ON_DISK_REJECTED = {
+    label: name
+    for label, name in REJECTED_NAMES.items()
+    if label != "256 chars" and not (os.name == "nt" and os.path.isreserved(name))
+}
 
 
 def _materialize(source_root: Path, corpus_root: Path) -> MaterializationReport:
@@ -245,14 +248,16 @@ class TestFilenamesThatOnceDestroyedTheCorpus:
         before = sorted(p.name for p in layout.sessions_dir.iterdir())
         assert before == sorted(self.VICTIMS)
 
-        # ``write_session`` names the file ``<id>.jsonl``: these are ``..jsonl`` and ``*.jsonl``.
-        for hostile in (".", "*"):
+        # Windows reserves "*", so use a character class for its on-disk glob case.
+        glob = "[v]ictim-1" if os.name == "nt" else "*"
+        assert session_id_rejection("*") is not None
+        for hostile in (".", glob):
             write_session(source_root, hostile, mtime_ns=STALE_NS)
         assert (source_root / "-proj-a" / "..jsonl").is_file()
-        assert (source_root / "-proj-a" / "*.jsonl").is_file()
+        assert (source_root / "-proj-a" / f"{glob}.jsonl").is_file()
 
         second = _materialize(source_root, corpus_root)
-        assert second.rejected_session_ids == ("*", ".")
+        assert second.rejected_session_ids == tuple(sorted((glob, ".")))
         assert second.rejected_count == 2
         assert second.materialized_count == 0
         assert second.failed_count == 0

@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
@@ -87,7 +88,7 @@ def write_json_atomic(
     """
     tmp = _tmp_sibling(path)
     try:
-        with tmp.open("w", encoding="utf-8") as handle:
+        with tmp.open("w", encoding="utf-8", newline="\n") as handle:
             if compact:
                 json.dump(obj, handle, separators=COMPACT_SEPARATORS)
             else:
@@ -236,9 +237,16 @@ def write_blob_atomic(path: Path, data: bytes) -> bool:
             handle.flush()
             os.fsync(handle.fileno())
         tmp.chmod(_BLOB_MODE)
-        tmp.replace(path)
+        if sys.platform == "win32":
+            from atif_platform.windows import replace_readonly
+
+            replace_readonly(tmp, path)
+        else:
+            tmp.replace(path)
     except BaseException:
         logger.debug("blob write failed; removing tmp {}", tmp)
+        if sys.platform == "win32" and tmp.exists():
+            tmp.chmod(0o600)
         tmp.unlink(missing_ok=True)
         raise
     fsync_dir(path.parent)
@@ -254,7 +262,7 @@ def write_text_atomic(path: Path, text: str) -> None:
     """
     tmp = _tmp_sibling(path)
     try:
-        with tmp.open("w", encoding="utf-8") as handle:
+        with tmp.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())

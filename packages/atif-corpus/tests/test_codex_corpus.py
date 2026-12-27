@@ -13,11 +13,10 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 from pathlib import Path
 
 import pytest
-from corpus_fixtures import LIVE_NS, NOW_NS, STALE_NS, write_session
+from corpus_fixtures import LIVE_NS, NOW_NS, STALE_NS, unlistable, write_session
 
 from atif_corpus.application.materialize import CorpusAgentMismatchError, materialize
 from atif_corpus.domain.agents import AgentSource
@@ -102,7 +101,6 @@ class TestCodexDiscovery:
         )
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
 class TestUnlistableIntermediateDirectories:
     def test_an_unlistable_day_dir_is_reported_not_treated_as_empty(
         self, codex_source_root: Path
@@ -110,22 +108,16 @@ class TestUnlistableIntermediateDirectories:
         """Three levels means three chances to mistake 'cannot open' for 'empty'."""
         write_rollout(codex_source_root, SESSION_A, mtime_ns=STALE_NS)
         day_dir = codex_source_root / "2026" / "09" / "11"
-        day_dir.chmod(0o000)
-        try:
+        with unlistable(day_dir):
             scan = scan_sources(codex_source_root, CODEX_LAYOUT)
-        finally:
-            day_dir.chmod(stat.S_IRWXU)
         assert scan.sessions == ()
         assert str(day_dir) in scan.unlistable_dirs
 
     def test_an_unlistable_month_dir_is_reported(self, codex_source_root: Path) -> None:
         write_rollout(codex_source_root, SESSION_A, mtime_ns=STALE_NS)
         month_dir = codex_source_root / "2026" / "09"
-        month_dir.chmod(0o000)
-        try:
+        with unlistable(month_dir):
             scan = scan_sources(codex_source_root, CODEX_LAYOUT)
-        finally:
-            month_dir.chmod(stat.S_IRWXU)
         assert scan.sessions == ()
         assert str(month_dir) in scan.unlistable_dirs
 
@@ -141,11 +133,8 @@ class TestUnlistableIntermediateDirectories:
         assert session_dir.is_dir()
 
         day_dir = codex_source_root / "2026" / "09" / "11"
-        day_dir.chmod(0o000)
-        try:
+        with unlistable(day_dir):
             second = _materialize_codex(codex_source_root, corpus_root)
-        finally:
-            day_dir.chmod(stat.S_IRWXU)
         assert second.removed_session_ids == ()
         assert session_dir.is_dir(), "artifacts were removed over a permission error"
         assert SESSION_A in second.unreadable_session_ids

@@ -128,6 +128,8 @@ from typing import TYPE_CHECKING, Any, TypedDict
 
 from loguru import logger
 
+from atif_platform.locks import pid_alive
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
 
@@ -950,24 +952,6 @@ def _staging_owner_pids(name: str) -> frozenset[int]:
     return frozenset(int(match) for match in _STAGING_PID_RE.findall(name))
 
 
-def _is_live_pid(pid: int) -> bool:
-    """True when ``pid`` names a process that currently exists.
-
-    Only ``ProcessLookupError`` proves the pid is gone. Every other outcome —
-    signal delivered, or ``PermissionError`` because the process belongs to
-    another user — means it exists, and an unexpected ``OSError`` means the
-    probe learned nothing. All three answer "do not delete", which is the
-    direction that cannot destroy a running pass's scratch.
-    """
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:
-        return True
-    return True
-
-
 def _sweep_staging(layout: CorpusLayout) -> None:
     """Remove ``.staging/`` entries owned by pids that no longer exist.
 
@@ -999,7 +983,7 @@ def _sweep_staging(layout: CorpusLayout) -> None:
     if not staging.is_dir():
         return
     for entry in sorted(staging.iterdir()):
-        live = sorted(pid for pid in _staging_owner_pids(entry.name) if _is_live_pid(pid))
+        live = sorted(pid for pid in _staging_owner_pids(entry.name) if pid_alive(pid))
         if live:
             logger.debug(
                 "materialize: keeping staging entry {} — pid(s) {} still running",
@@ -1117,7 +1101,7 @@ def _sessions_under_unlistable_dirs(
         return {}
     resolved: dict[str, str] = {}
     for directory in scan.unlistable_dirs:
-        prefix = f"{directory.rstrip('/')}/"
+        prefix = directory.rstrip(os.sep) + os.sep
         for path in watermark:
             if not path.startswith(prefix):
                 continue

@@ -16,6 +16,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "atif-platform==0.8.0",
     "loguru>=0.7.3",
     "pydantic>=2.13.2",
     "pydantic-settings>=2.13.1",
@@ -27,6 +28,9 @@ Homepage = "https://github.com/laithalsaadoon/atif-sql"
 Repository = "https://github.com/laithalsaadoon/atif-sql"
 Issues = "https://github.com/laithalsaadoon/atif-sql/issues"
 Changelog = "https://github.com/laithalsaadoon/atif-sql/blob/main/CHANGELOG.md"
+
+[tool.uv.sources]
+atif-platform = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.11.14,<0.14"]

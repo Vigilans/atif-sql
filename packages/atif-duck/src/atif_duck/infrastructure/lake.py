@@ -63,9 +63,9 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import errno
-import fcntl
 import os
 import shutil
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -100,6 +100,7 @@ from atif_duck.domain.raw_readers import CORPUS_COLUMN
 from atif_duck.domain.session_id import session_id_rejection
 from atif_duck.domain.sql_literal import SqlFragment, sql_literal
 from atif_duck.infrastructure.stored_artifacts import read_bytes, stored_artifact
+from atif_platform.locks import lock_exclusive, pid_alive, unlock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
@@ -271,7 +272,7 @@ def writer_lock(layout: LakeLayout, *, timeout_seconds: float) -> Generator[None
         deadline = time.monotonic() + timeout_seconds
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_exclusive(fd, blocking=False)
                 break
             except OSError as exc:
                 if exc.errno not in (errno.EAGAIN, errno.EACCES):
@@ -283,7 +284,7 @@ def writer_lock(layout: LakeLayout, *, timeout_seconds: float) -> Generator[None
         try:
             yield
         finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            unlock(fd)
     finally:
         os.close(fd)
 
@@ -405,6 +406,8 @@ def _detach(con: duckdb.DuckDBPyConnection) -> None:
 
 
 def _fsync_dir(path: Path) -> None:
+    if os.name == "nt":
+        return
     fd = os.open(path, os.O_RDONLY)
     try:
         os.fsync(fd)
@@ -420,13 +423,23 @@ def _publish_reader_catalog(layout: LakeLayout) -> None:
         raise LakeError(msg)
     tmp = layout.root / f".{layout.reader_catalog_path.name}.tmp-{os.getpid()}"
     shutil.copyfile(layout.catalog_path, tmp)
-    fd = os.open(tmp, os.O_RDONLY)
+    fd = os.open(tmp, os.O_RDWR if os.name == "nt" else os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:
         os.close(fd)
     tmp.chmod(0o444)
-    tmp.replace(layout.reader_catalog_path)
+    if sys.platform == "win32":
+        from atif_platform.windows import replace_readonly
+
+        try:
+            replace_readonly(tmp, layout.reader_catalog_path)
+        except OSError:
+            tmp.chmod(0o600)
+            tmp.unlink(missing_ok=True)
+            raise
+    else:
+        tmp.replace(layout.reader_catalog_path)
     _fsync_dir(layout.root)
 
 
@@ -716,14 +729,14 @@ class RebuildReport:
     data_files: int
 
 
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+def _discard_tree(root: Path) -> None:
+    """Clear the Windows read-only attribute on a retired reader catalog before removal."""
+    if sys.platform == "win32":
+        catalog = LakeLayout(root).reader_catalog_path
+        with contextlib.suppress(OSError):
+            if not root.is_symlink() and not root.is_junction() and not catalog.is_symlink():
+                catalog.chmod(0o600)
+    shutil.rmtree(root, ignore_errors=True)
 
 
 def _sweep_siblings(layout: LakeLayout) -> None:
@@ -734,9 +747,9 @@ def _sweep_siblings(layout: LakeLayout) -> None:
     for suffix in ("rebuild", "old", "load"):
         for entry in parent.glob(f"{layout.root.name}.{suffix}-*"):
             tail = entry.name.rsplit("-", 1)[-1]
-            if tail.isdigit() and not _pid_alive(int(tail)):
+            if tail.isdigit() and not pid_alive(int(tail)):
                 logger.info("lake: removing {} left by a dead process", entry)
-                shutil.rmtree(entry, ignore_errors=True)
+                _discard_tree(entry)
 
 
 def _count_live_files(con: duckdb.DuckDBPyConnection) -> int:
@@ -771,7 +784,7 @@ def _rebuild_locked(
     _check_unique_names(ordered)
     _sweep_siblings(layout)
     build = LakeLayout(layout.root.with_name(f"{layout.root.name}.rebuild-{os.getpid()}"))
-    shutil.rmtree(build.root, ignore_errors=True)
+    _discard_tree(build.root)
     build.data_dir.mkdir(parents=True)
     loaded: list[tuple[str, str, int]] = []
     try:
@@ -803,9 +816,9 @@ def _rebuild_locked(
             layout.root.replace(old)
         build.root.replace(layout.root)
         _fsync_dir(layout.root.parent)
-        shutil.rmtree(old, ignore_errors=True)
+        _discard_tree(old)
     except BaseException:
-        shutil.rmtree(build.root, ignore_errors=True)
+        _discard_tree(build.root)
         raise
     seconds = time.perf_counter() - started
     logger.info("lake: rebuilt {} with {} corpora in {:.1f}s", layout.root, len(loaded), seconds)

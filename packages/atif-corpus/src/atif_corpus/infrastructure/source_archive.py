@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
@@ -68,8 +69,8 @@ def archive_path_rejection(path: str) -> str | None:
     if "\\" in path or "\x00" in path:
         return "backslash or NUL in path"
     pure = PurePosixPath(path)
-    if pure.is_absolute():
-        return "absolute path"
+    if pure.is_absolute() or (os.name == "nt" and (Path(path).drive or os.path.isreserved(path))):
+        return "absolute or reserved path"
     if any(part in {"", ".", ".."} for part in path.split("/")):
         return "empty, '.' or '..' component"
     return None

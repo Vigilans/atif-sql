@@ -24,6 +24,7 @@ same plan (pinned by the determinism tests).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import PurePath
 from typing import TYPE_CHECKING
 
 from loguru import logger
@@ -147,7 +148,7 @@ def owns_path(session_jsonl: str, path: str) -> bool:
     a path but no mtimes — gets scoped by the same rule.
     """
     stem = session_jsonl.rsplit(".", 1)[0]
-    return path == session_jsonl or path.startswith(f"{stem}/")
+    return path == session_jsonl or PurePath(stem) in PurePath(path).parents
 
 
 def _is_stale(session: SessionSource, watermark: Mapping[str, int]) -> bool:

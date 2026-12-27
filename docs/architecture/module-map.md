@@ -1,19 +1,12 @@
 # atif-sql · Module map
 
-The uv workspace members live under `packages/*`, declared at `pyproject.toml:110`. The root is
+The uv workspace members live under `packages/*`, declared at `pyproject.toml:111`. The root is
 both the workspace and the one published distribution: its `[project]` table builds a single
-`atif-sql` wheel carrying all seven module trees, its dependency list is the union of the members'
+`atif-sql` wheel carrying all eight module trees, its dependency list is the union of the members'
 third-party requirements, and it also holds the shared dev dependency-group and the shared tool
-config (`pyproject.toml:1`, `:16`, `:34`). The internal import graph is a
-star: atif-cli declares five of its six siblings as `==`-pinned dependencies
-(`packages/atif-cli/pyproject.toml:32-36`) and reaches atif-models only through atif-analytics,
-plus one further edge from atif-analytics to atif-models that a `forbidden` import-linter contract
-leaves open while it closes every other atif-analytics edge (`pyproject.toml:625`), with every pair
-among the other five members closed by an `independence` contract (`pyproject.toml:620`). Outside
-atif-cli's adapter modules, which `atif_cli.app` imports only inside command bodies, every
-cross-package import sits inside a function body or a `TYPE_CHECKING` block, so the CLI's fast path
-pulls in no duckdb, harbor, boto3, or polars, which is why `PLC0415` is ignored
-workspace-wide (`pyproject.toml:227`).
+config (`pyproject.toml:1`, `:16`, `:34`). atif-cli composes the other members and reaches atif-models through atif-analytics.
+atif-platform supplies standard-library operating system primitives to atif-cli, atif-converter, atif-corpus, and atif-duck. It imports no other workspace package.
+The independence contract separates the converter, corpus, DuckDB, models, and embedding packages. The CLI imports heavy dependencies inside command bodies, so the fast path loads no duckdb, harbor, boto3, or polars. See `pyproject.toml` and `packages/atif-platform/src/atif_platform/locks.py`.
 
 ## atif-analytics
 
@@ -32,8 +25,7 @@ message, fenced in a tag pair whose id is a digest of the text, then the one-lin
 response schemas they bind against are pure domain models whose field descriptions are themselves
 part of the prompt surface (`packages/atif-analytics/src/atif_analytics/domain/models.py:3`). Who
 wrote a user step comes from `atif_analytics.domain.authorship`, a pinned twin of atif-duck's rule
-table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). Apart from atif-cli, this
-is the one member permitted to import a sibling: atif-models and nothing else (`pyproject.toml:625`).
+table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The analytics package depends on atif-models (`pyproject.toml:640`).
 
 - `packages/atif-analytics/src/atif_analytics/application/prompts.py`: the task-framing
   system prompts, public constants assembled at
@@ -76,7 +68,7 @@ macros register separately, each only when its backing parquet is populated, bec
 `atif-sql analyze` run is the default state
 (`packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`). It has `domain/` and
 `infrastructure/` but no `application/`, and unlike atif-models, the other member with that shape,
-it carries no layers contract (`pyproject.toml:567`).
+it carries no layers contract (`pyproject.toml:576`).
 
 - `packages/atif-duck/src/atif_duck/infrastructure/registry.py`: the raw readers
   (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:637`), most of the core views
@@ -131,11 +123,11 @@ it carries no layers contract (`pyproject.toml:567`).
 ## atif-cli
 
 The composition root: it declares five of its six siblings as `==`-pinned dependencies
-(`packages/atif-cli/pyproject.toml:32-36`) and wires every cross-package seam: the `ConverterPort`
+(`packages/atif-cli/pyproject.toml:33-37`) and wires every cross-package seam: the `ConverterPort`
 adapter, the clock, version pins, the DuckDB connection (`packages/atif-cli/src/atif_cli/app.py:7-9`).
 The commands hang off one cyclopts `App`: `@app.command` functions from `convert`
-(`packages/atif-cli/src/atif_cli/app.py:690`) to `schema` (`:2483`), plus the `cron`, `lake`, and
-`corpus` sub-apps registered at `:104-109`, with `main` (`:2557`) exposed as the single console
+(`packages/atif-cli/src/atif_cli/app.py:695`) to `schema` (`:2488`), plus the `cron`, `lake`, and
+`corpus` sub-apps registered at `:104-109`, with `main` (`:2562`) exposed as the single console
 script named `atif-sql` (`pyproject.toml:74`). Heavy imports (duckdb, the ATIF models through
 atif-converter, pydantic through atif-corpus) are deferred into the command bodies that use them so
 `schema`, `--help`, and `--version` stay on a lean import graph that a fresh-interpreter test pins
@@ -224,10 +216,10 @@ per-session reader otherwise.
 ## atif-corpus
 
 One materialization pass is sweep, scan, plan, convert, write, advance watermark, and `materialize` is
-that pass (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1497`). The decision half
+that pass (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1481`). The decision half
 is pure: the domain never stats a file and never reads a clock, so `build_plan` partitions scanned
 sessions into to-materialize, up-to-date, and skipped-live deterministically from mtimes in epoch
-nanoseconds plus an injected now (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:169`). The
+nanoseconds plus an injected now (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:170`). The
 write half is atomic by construction: artifacts land in a temp session directory that is renamed into
 place, and every writer fsyncs the tmp file before the rename and the directory after, because
 atif-duck reads the corpus with no locks and no journal
@@ -240,22 +232,22 @@ marked, and records the ones it hasn't taken yet in `sink_pending.json` so a fai
 hand-over is retried by the next pass. What counts as a transcript, and how deep
 under the source root it sits, is one value object per agent (depth 1 for Claude Code's
 `<project>/<session>.jsonl`, depth 3 for Codex's `<YYYY>/<MM>/<DD>` nesting;
-`packages/atif-corpus/src/atif_corpus/domain/source_layout.py:111-124`), so the scanner walks either
-layout without branching on the agent, and `layout_for` refuses an agent that has none (`:141-143`).
+`packages/atif-corpus/src/atif_corpus/domain/source_layout.py:112-125`), so the scanner walks either
+layout without branching on the agent, and `layout_for` refuses an agent that has none (`:142-144`).
 The agent enum itself is an AST-pinned twin of the converter's, since the independence contract
 forbids the import (`packages/atif-corpus/src/atif_corpus/domain/agents.py:25`).
 
 - `packages/atif-corpus/src/atif_corpus/application/materialize.py`: the pass itself
-  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1497`), the report value object
-  (`:220`), and the public `read_watermark` its consumers call (`:424`).
+  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:1481`), the report value object
+  (`:222`), and the public `read_watermark` its consumers call (`:426`).
 - `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py`: the only place this
   member stats the source corpus
   (`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:5`); `SourceScan` keeps a
   genuinely absent transcript separate from a failed `stat`, so a transient error never marks a live
   session as source-removed (`:67`).
 - `packages/atif-corpus/src/atif_corpus/domain/sessions.py`: `SessionSource`
-  (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:42`), `QuiescencePolicy` (`:71`),
-  `MaterializationPlan` (`:118`), and `build_plan` (`:169`).
+  (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:43`), `QuiescencePolicy` (`:72`),
+  `MaterializationPlan` (`:119`), and `build_plan` (`:170`).
 - `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py`: tmp-sibling write,
   fsync, rename, for files (plain and zstd-compressed) and whole directories.
 - `packages/atif-corpus/src/atif_corpus/infrastructure/compress_artifacts.py`: compresses an
@@ -352,7 +344,7 @@ a dev dependency, for the identity test only.
 A deliberately narrow seam: a system prompt, a user prompt, and a pydantic schema in; a validated
 instance of that schema out (`packages/atif-models/src/atif_models/domain/ports.py:131`). Its only
 in-repo consumer is atif-analytics, the single edge the `forbidden` contract leaves open
-(`pyproject.toml:625`), and the registry is the only place in the workspace where a Bedrock model id
+(`pyproject.toml:640`), and the registry is the only place in the workspace where a Bedrock model id
 is written down, so a pipeline names a family and a size alias and lets `resolve` pick the id
 (`packages/atif-models/src/atif_models/domain/registry.py:6`, `:239`). Small, medium, and large resolve
 to the GPT-6 models (`gpt-6-luna`, `gpt-6.1-sol`, `gpt-6-astra`) in the openai family, the default,

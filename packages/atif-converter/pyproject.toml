@@ -16,6 +16,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "atif-platform==0.8.0",
     # pydantic for the ATIF models vendored from harbor 0.24.0 under
     # atif_converter.domain.atif; harbor itself and litellm are dev-only (the
     # root's [dependency-groups] dev), kept for the parity oracle and the
@@ -35,6 +36,9 @@ Homepage = "https://github.com/laithalsaadoon/atif-sql"
 Repository = "https://github.com/laithalsaadoon/atif-sql"
 Issues = "https://github.com/laithalsaadoon/atif-sql/issues"
 Changelog = "https://github.com/laithalsaadoon/atif-sql/blob/main/CHANGELOG.md"
+
+[tool.uv.sources]
+atif-platform = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.11.14,<0.14"]

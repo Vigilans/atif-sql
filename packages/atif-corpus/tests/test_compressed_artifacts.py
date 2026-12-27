@@ -95,11 +95,12 @@ class TestCompressInPlace:
     def test_it_stores_what_the_writer_stores_and_keeps_the_mtime(self, tmp_path: Path) -> None:
         plain = self._plain(tmp_path)
         original = plain.read_bytes()
+        mtime = plain.stat().st_mtime_ns
         done = compress_in_place(plain)
         target = tmp_path / f"trajectory.json{COMPRESSED_SUFFIX}"
         assert not plain.exists()
         assert _decompress(target) == original
-        assert target.stat().st_mtime_ns == 1_700_000_000_123_456_789
+        assert target.stat().st_mtime_ns == mtime
         assert (done.plain_bytes, done.compressed_bytes) == (len(original), target.stat().st_size)
         # A freshly converted session stores the same bytes for the same document.
         write_json_zstd_atomic(tmp_path / "fresh.json.zst", DOC, compact=True)

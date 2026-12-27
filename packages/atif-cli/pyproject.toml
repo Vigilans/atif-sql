@@ -22,6 +22,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "atif-platform==0.8.0",
     # Pinned `==`, and these pins are the only thing an external installer can see:
     # the `[tool.uv.sources]` entries below are LOCAL sources, and uv's build backend
     # does not translate them into version constraints. A bare name here becomes
@@ -58,6 +59,7 @@ module-name = "atif_cli"
 namespace = true
 
 [tool.uv.sources]
+atif-platform = { workspace = true }
 atif-analytics = { workspace = true }
 atif-converter = { workspace = true }
 atif-corpus = { workspace = true }

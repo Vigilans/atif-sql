@@ -10,10 +10,10 @@ actually calls.
 
 What follows documents the **internal seam**: the highest-traffic symbols that one workspace member
 imports from another. That seam is enforced rather than conventional: the root `pyproject.toml`
-declares `[tool.importlinter]` over every root package at `pyproject.toml:567-568`, with an
-`independence` contract at `pyproject.toml:619-622` forbidding atif-converter, atif-corpus, atif-duck,
+declares `[tool.importlinter]` over every root package at `pyproject.toml:576-577`, with an
+`independence` contract at `pyproject.toml:634-637` forbidding atif-converter, atif-corpus, atif-duck,
 atif-models, and atif-embed from importing each other at all, and a `forbidden` contract at
-`pyproject.toml:624-628` limiting atif-analytics to atif-models alone. Every symbol below is a real
+`pyproject.toml:639-643` limiting atif-analytics to atif-models alone. Every symbol below is a real
 declaration read at the cited line; none of them is a supported import path for code outside this
 workspace, and no compatibility promise attaches to any of them. The entries also cover the
 atif-analytics prompt builders that every LLM stage shares inside that member.
@@ -98,7 +98,7 @@ materialization, taking the watermark and the quiescence policy as data. A sessi
 `generation_stale_session_ids` (its recorded converter or columnar schema differs from this pass's)
 is stale even though no source byte moved.
 
-`packages/atif-corpus/src/atif_corpus/domain/sessions.py:169-228`
+`packages/atif-corpus/src/atif_corpus/domain/sessions.py:170-229`
 
 ### build_structured_provider
 
@@ -326,7 +326,7 @@ The console-script entry point behind the `atif-sql` command; it replaces loguru
 with WARNING-and-up (`ATIF_SQL_LOG_LEVEL` widens it) so routine reads keep stderr quiet, then hands
 off to the cyclopts app and turns a cyclopts usage error into exit `64`.
 
-`packages/atif-cli/src/atif_cli/app.py:2557-2590`
+`packages/atif-cli/src/atif_cli/app.py:2562-2595`
 
 ### materialize
 
@@ -362,7 +362,7 @@ atif-converter.
 `converter` into each worker; `worker_setup` is the composition root's per-process hook (atif-cli
 uses it to install its stderr log sink). The default `1` is the inline path.
 
-`packages/atif-corpus/src/atif_corpus/application/materialize.py:1497-1826`
+`packages/atif-corpus/src/atif_corpus/application/materialize.py:1481-1810`
 
 ### MaterializationReport
 
@@ -375,7 +375,7 @@ What one materialization pass did, for logs and the CLI status line. `convert_se
 per-session sum and `workers` the pool size the pass used, so with several workers
 `convert_seconds` can exceed `total_seconds`, the wall clock.
 
-`packages/atif-corpus/src/atif_corpus/application/materialize.py:219-317`
+`packages/atif-corpus/src/atif_corpus/application/materialize.py:221-319`
 
 ### message_prompt
 
@@ -446,7 +446,7 @@ The rule for when a session is settled enough to convert: quiescent once its new
 at least `quiesce_seconds` in the past, an observed rather than announced signal that the writer
 finished.
 
-`packages/atif-corpus/src/atif_corpus/domain/sessions.py:70-114`
+`packages/atif-corpus/src/atif_corpus/domain/sessions.py:71-115`
 
 ### RefusalError
 

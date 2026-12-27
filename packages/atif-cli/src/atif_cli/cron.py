@@ -31,6 +31,7 @@ import cyclopts
 
 from atif_cli.errors import EXIT_CODES
 from atif_cli.output import OutputFormat, emit_json, resolve_format
+from atif_platform.locks import lock_exclusive, unlock
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -90,7 +91,10 @@ def crontab_block(script: Path, log: Path) -> str:
     under ``scripts/.run/`` regardless).
     """
     width = max(len(schedule) for _, schedule in LANES)
-    lines = [f"{schedule:<{width}} {script} {lane} >> {log} 2>&1" for lane, schedule in LANES]
+    lines = [
+        f"{schedule:<{width}} {script.as_posix()} {lane} >> {log.as_posix()} 2>&1"
+        for lane, schedule in LANES
+    ]
     return "\n".join(lines)
 
 
@@ -137,16 +141,14 @@ def _probe_lock(lock_path: Path) -> bool:
     perturbs nothing. An absent lock file means no run ever started — also
     "acquired" for classification purposes.
     """
-    import fcntl
-
     if not lock_path.exists():
         return True
     with lock_path.open("w") as handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_exclusive(handle.fileno(), blocking=False)
         except OSError:
             return False
-        fcntl.flock(handle, fcntl.LOCK_UN)
+        unlock(handle.fileno())
         return True
 
 

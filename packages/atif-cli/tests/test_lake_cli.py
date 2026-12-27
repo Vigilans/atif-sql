@@ -305,14 +305,14 @@ class TestQueryReadsTheLake:
             capsys,
         )
         paths, dirs = rows[0]["paths"], rows[0]["dirs"]
-        data_dir = str(_lake_root() / "data")
+        data_dir = (_lake_root() / "data").as_posix()
         assert paths
         # DuckDB itself grants the attached reader catalog and its WAL files
         # when external access is disabled; the READ_ONLY attach never writes
         # them, and COPY is refused before execution.
-        catalog = str(_lake_root() / "catalog.reader.duckdb")
-        assert all(p.startswith((data_dir, catalog)) for p in paths), paths
-        assert not any(d.startswith(str(_lake_root())) for d in dirs)
+        catalog = (_lake_root() / "catalog.reader.duckdb").as_posix()
+        assert all(Path(p).as_posix().startswith((data_dir, catalog)) for p in paths), paths
+        assert not any(Path(d).is_relative_to(_lake_root()) for d in dirs)
         assert not [line for line in warnings if "per-session artifacts" in line]
         same = _query("SELECT count(*) AS n FROM steps", shared_lake_corpus, capsys)
         assert same == _query(
@@ -589,6 +589,7 @@ def _write_level(level: Path, maximum: str, current: int) -> None:
     (level / "memory.current").write_text(f"{current}\n")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="cgroup sizing uses POSIX sysconf")
 class TestCgroupSizing:
     def test_an_unlimited_cgroup_sizes_from_the_host(self, fake_cgroup: Path) -> None:
         _write_level(fake_cgroup / "user.slice" / "run-q.scope", "max", 0)

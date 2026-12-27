@@ -17,7 +17,7 @@ derived from a path's TEXT.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import PurePosixPath
+from pathlib import PurePath, PurePosixPath
 
 from atif_corpus.domain.agents import AgentSource
 
@@ -85,10 +85,11 @@ class SourceLayout:
         Returns ``None`` when the path is not under ``source_root`` or its shape
         does not name a session.
         """
-        root_prefix = f"{source_root.rstrip('/')}/"
-        if not path.startswith(root_prefix):
+        root = PurePosixPath(source_root) if source_root.startswith("/") else PurePath(source_root)
+        try:
+            segments = type(root)(path).relative_to(root).parts
+        except ValueError:
             return None
-        segments = PurePosixPath(path[len(root_prefix) :]).parts
         if len(segments) <= self.transcript_depth:
             return None
         if self.agent is AgentSource.CODEX:
@@ -103,7 +104,7 @@ class SourceLayout:
         session_id = entry.removesuffix(".jsonl")
         if not session_id:
             return None
-        return session_id, f"{root_prefix}{project}/{session_id}.jsonl"
+        return session_id, str(root / project / f"{session_id}.jsonl")
 
 
 #: Claude Code: `<source_root>/<project>/<session>.jsonl` plus a side-file tree

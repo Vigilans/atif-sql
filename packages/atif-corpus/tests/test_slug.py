@@ -16,6 +16,7 @@ The input paths are hash inputs: editing one changes the digest it produces.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from atif_corpus.domain.slug import CODEX_CORPUS_KEY, DEFAULT_CORPUS_KEY, corpus_slug
@@ -43,6 +44,14 @@ class TestFrozenSlugValues:
 
     def test_concrete_values_are_frozen(self) -> None:
         """Exact directory names an installed corpus may already occupy."""
+        if os.name == "nt":
+            assert (
+                corpus_slug("C:/nonexistent-atif-parity/alice/.claude/projects")
+                == "projects-9c0d5672"
+            )
+            assert corpus_slug("C:/nonexistent-atif-parity/My Corpus!!") == "my-corpus-af7879e0"
+            assert corpus_slug("C:/nonexistent-atif-parity/team-a/.claude") == "claude-859ed31a"
+            return
         assert corpus_slug("/nonexistent-atif-parity/alice/.claude/projects") == "projects-2079672d"
         assert corpus_slug("/nonexistent-atif-parity/My Corpus!!") == "my-corpus-3b7db9d1"
         assert corpus_slug("/nonexistent-atif-parity/team-a/.claude") == "claude-06b1b459"

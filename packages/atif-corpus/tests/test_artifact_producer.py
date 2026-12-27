@@ -158,7 +158,7 @@ class TestProducerFailures:
         run(source_root, corpus_root, None)
         layout = CorpusLayout(corpus_root=corpus_root)
         old_meta = layout.meta_path(SESSION_A).read_text()
-        os.utime(main, ns=(STALE_NS + 1, STALE_NS + 1))
+        os.utime(main, ns=(STALE_NS + 100, STALE_NS + 100))
 
         report = run(
             source_root, corpus_root, RecordingProducer(fail_sessions=frozenset({SESSION_A}))

@@ -19,7 +19,10 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -94,3 +97,25 @@ def source_root(tmp_path: Path) -> Path:
 def corpus_root(tmp_path: Path) -> Path:
     """A materialized-corpus root (created lazily by the use case)."""
     return tmp_path / "corpus"
+
+
+@contextmanager
+def unlistable(directory: Path) -> Generator[None]:
+    """Fail listing just this directory. Windows chmod controls only the read-only bit."""
+    if os.name == "nt" or os.geteuid() == 0:
+        iterdir = Path.iterdir
+
+        def list_accessible(path: Path) -> Iterator[Path]:
+            if path == directory:
+                raise PermissionError(path)
+            return iterdir(path)
+
+        with patch.object(Path, "iterdir", list_accessible):
+            yield
+    else:
+        mode = directory.stat().st_mode
+        directory.chmod(0o000)
+        try:
+            yield
+        finally:
+            directory.chmod(mode)

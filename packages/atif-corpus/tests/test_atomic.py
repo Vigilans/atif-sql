@@ -146,6 +146,9 @@ class TestDurability:
         assert "replace" in order
         assert order[: order.index("replace")].count("fsync") >= 1
 
+    @pytest.mark.skipif(
+        os.name == "nt", reason="directory fsync requires POSIX directory descriptors"
+    )
     def test_writers_fsync_the_parent_directory_after_the_rename(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -191,6 +194,9 @@ class TestDurability:
         write_text_atomic(text_dir / "edges.jsonl", '{"uuid":"u-1"}\n')
         assert str(text_dir) in synced_paths
 
+    @pytest.mark.skipif(
+        os.name == "nt", reason="directory fsync requires POSIX directory descriptors"
+    )
     def test_dir_swap_fsyncs_staging_and_the_published_parent(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

@@ -28,13 +28,13 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI materialize: `packages/atif-cli/src/atif_cli/app.py:878`; report rendered at `:1042`.
-- materialize UC: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1497`;
-  `read_watermark` at `:424` called from `:1620`, `scan_sources` called at `:1622`, `build_plan` called
-  at `:1696`, `_write_session` at `:612` called from `:777`, watermark advanced at `:1776-1779`, report
-  built at `:1791`.
+- CLI materialize: `packages/atif-cli/src/atif_cli/app.py:883`; report rendered at `:1047`.
+- materialize UC: `packages/atif-corpus/src/atif_corpus/application/materialize.py:1481`;
+  `read_watermark` at `:426` called from `:1604`, `scan_sources` called at `:1606`, `build_plan` called
+  at `:1680`, `_write_session` at `:614` called from `:779`, watermark advanced at `:1760-1763`, report
+  built at `:1775`.
 - scanner: `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:206`.
-- build_plan: `packages/atif-corpus/src/atif_corpus/domain/sessions.py:169`.
+- build_plan: `packages/atif-corpus/src/atif_corpus/domain/sessions.py:170`.
 - RealConverter: `packages/atif-cli/src/atif_cli/converter_adapter.py:80`, calling
   `packages/atif-converter/src/atif_converter/application/convert_and_audit.py:220`.
 - converter: our ported Claude Code converter,
@@ -44,9 +44,9 @@ Sources, in dispatch order:
   `atif_converter.domain.atif`.
 - corpus artifacts: path arithmetic in
   `packages/atif-corpus/src/atif_corpus/domain/layout.py:65`; the artifacts written and the
-  directory swapped at `packages/atif-corpus/src/atif_corpus/application/materialize.py:691-733`
-  through `write_json_atomic` (`packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:72`),
-  its zstd siblings (`:142`, `:159`), and `replace_dir_atomic` (`:165`).
+  directory swapped at `packages/atif-corpus/src/atif_corpus/application/materialize.py:693-735`
+  through `write_json_atomic` (`packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:73`),
+  its zstd siblings (`:143`, `:160`), and `replace_dir_atomic` (`:166`).
 
 ## query
 
@@ -77,16 +77,16 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI query: `packages/atif-cli/src/atif_cli/app.py:1389`; `duckdb.connect()` at `:1564`, the lake
-  attached at `:1570` when it holds the corpus, `register` called at `:1574`,
-  `_harden_query_connection` at `:537` called from `:1583`, caller SQL executed at `:1605`, emit at
-  `:1611`.
+- CLI query: `packages/atif-cli/src/atif_cli/app.py:1394`; `duckdb.connect()` at `:1569`, the lake
+  attached at `:1575` when it holds the corpus, `register` called at `:1579`,
+  `_harden_query_connection` at `:542` called from `:1588`, caller SQL executed at `:1610`, emit at
+  `:1616`.
 - atif_duck register: `packages/atif-duck/src/atif_duck/infrastructure/registry.py:2185`, whose
   documented order is fixed at `:2205-2213`: `register_raw` `:637` (`register_lake_raw` instead when
   the lake is attached), `register_views` `:1024`, `register_vss` `:1642`, `register_macros` `:1946`,
   then the authorship surface and the analytics pair.
 - DuckDB in-process: the connection opened by the CLI; the sandbox settings and
-  `lock_configuration` are issued against it at `packages/atif-cli/src/atif_cli/app.py:597-606`.
+  `lock_configuration` are issued against it at `packages/atif-cli/src/atif_cli/app.py:602-611`.
 - corpus artifacts: on the per-session path, session globs read through `read_json` at
   `packages/atif-duck/src/atif_duck/infrastructure/registry.py:754-769`; the analytics parquets bind
   through `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`, with the analytics
@@ -125,8 +125,8 @@ sequenceDiagram
 
 Sources, in dispatch order:
 
-- CLI analyze: `packages/atif-cli/src/atif_cli/app.py:1725`; settings resolved at `:1808-1815`,
-  `run_analyze` called at `:1826`.
+- CLI analyze: `packages/atif-cli/src/atif_cli/app.py:1730`; settings resolved at `:1813-1820`,
+  `run_analyze` called at `:1831`.
 - run_analyze: `packages/atif-analytics/src/atif_analytics/application/analyze.py:45`; the
   `stages` list at `:117-124`, each stage invoked at `:145`.
 - CorpusReader: `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:469`,

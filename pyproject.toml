@@ -1,8 +1,8 @@
 # atif-sql — the ONE published distribution, and the workspace root.
 #
 # The root is both. `[project]` below is what goes to PyPI: a single wheel
-# carrying all seven module trees, so `uvx atif-sql` resolves exactly one name.
-# `[tool.uv.workspace]` keeps the seven packages under packages/* as workspace
+# carrying all eight module trees, so `uvx atif-sql` resolves exactly one name.
+# `[tool.uv.workspace]` keeps the eight packages under packages/* as workspace
 # members, which is how the layer and independence contracts stay enforceable
 # and how each package keeps its own tests — development is unchanged, only the
 # publishing shape is one.
@@ -80,9 +80,9 @@ Issues = "https://github.com/laithalsaadoon/atif-sql/issues"
 Changelog = "https://github.com/laithalsaadoon/atif-sql/blob/main/CHANGELOG.md"
 
 # hatchling rather than uv_build, for one reason: uv_build resolves every module
-# under a single `module-root` (default `src`), and these seven live under
+# under a single `module-root` (default `src`), and these eight live under
 # `packages/*/src/`. hatchling's `packages` list takes a path per module, so one
-# wheel spans all seven trees with NO source movement — which is what keeps
+# wheel spans all eight trees with NO source movement — which is what keeps
 # `[tool.ruff] src`, `[tool.ty]`, `[tool.pyright]`, `[tool.coverage.run]`,
 # `[tool.bandit]`, the import-linter contracts, and every doc citation valid.
 [build-system]
@@ -95,6 +95,7 @@ packages = [
     "packages/atif-analytics/src/atif_analytics",
     "packages/atif-converter/src/atif_converter",
     "packages/atif-corpus/src/atif_corpus",
+    "packages/atif-platform/src/atif_platform",
     "packages/atif-duck/src/atif_duck",
     "packages/atif-embed/src/atif_embed",
     "packages/atif-models/src/atif_models",
@@ -191,6 +192,7 @@ force-exclude = true
 src = [
     "packages/atif-converter/src",
     "packages/atif-corpus/src",
+    "packages/atif-platform/src",
     "packages/atif-duck/src",
     "packages/atif-models/src",
     "packages/atif-analytics/src",
@@ -307,7 +309,7 @@ ignore = [
 "conformance/isolated/**" = ["INP001", "T20"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["atif_converter", "atif_corpus", "atif_duck", "atif_models", "atif_analytics", "atif_embed", "atif_cli", "conftest"]
+known-first-party = ["atif_platform", "atif_converter", "atif_corpus", "atif_duck", "atif_models", "atif_analytics", "atif_embed", "atif_cli", "conftest"]
 combine-as-imports = true
 split-on-trailing-comma = true
 
@@ -411,7 +413,9 @@ root = [
     # never imported by name, so they do not collide in ty.
     "./packages/atif-converter/tests",
     "./packages/atif-corpus/src",
+    "./packages/atif-platform/src",
     "./packages/atif-corpus/tests",
+    "./packages/atif-platform/tests",
     "./packages/atif-duck/src",
     "./packages/atif-models/src",
     "./packages/atif-analytics/src",
@@ -433,7 +437,9 @@ include = [
     "packages/atif-converter/src",
     "packages/atif-converter/tests",
     "packages/atif-corpus/src",
+    "packages/atif-platform/src",
     "packages/atif-corpus/tests",
+    "packages/atif-platform/tests",
     "packages/atif-duck/src",
     "packages/atif-models/src",
     "packages/atif-models/tests",
@@ -502,7 +508,7 @@ markers = [
 # ---------------------------------------------------------------------------
 # Commitizen — the conventional-commits gate (commit-msg hook) AND the version
 # bump. One version covers the repository: it ships a single CLI distribution,
-# so a per-member version would be seven numbers describing one artifact.
+# so a per-member version would be eight numbers describing one artifact.
 # ---------------------------------------------------------------------------
 [tool.commitizen]
 name = "cz_conventional_commits"
@@ -526,7 +532,7 @@ changelog_file = "CHANGELOG.md"
 # but CONTRIBUTING.md documents the type set as feat|fix|chore|docs|refactor|test|perf|ci,
 # and a release commit using a type outside it makes the documented list wrong.
 bump_message = "chore(release): $new_version"
-# `uv.lock` records every workspace member's version, so rewriting the seven manifests
+# `uv.lock` records every workspace member's version, so rewriting the eight manifests
 # leaves the lockfile describing the previous release — and `mise run lock:check` then
 # fails on the release commit itself, in check.yml, immediately after the push. These
 # hooks run AFTER the version files are rewritten and BEFORE the commit, the only window
@@ -543,7 +549,7 @@ pre_bump_hooks = [
 # — the state a hand-edited manifest or a renamed pin leaves behind.
 #
 # The pin entries are per-file rather than globbed on purpose: `--check-consistency`
-# requires a hit in every matched file, and five of the seven members carry no
+# requires a hit in every matched file, and some members carry no
 # intra-workspace pin.
 #
 # The first entry is THIS file, and it matches two lines: `[project] version`, which is what
@@ -554,6 +560,9 @@ pre_bump_hooks = [
 version_files = [
     'pyproject.toml:^version',
     'packages/*/pyproject.toml:^version',
+    'packages/atif-corpus/pyproject.toml:^\s*"atif-platform==',
+    'packages/atif-duck/pyproject.toml:^\s*"atif-platform==',
+    'packages/atif-converter/pyproject.toml:^\s*"atif-platform==',
     'packages/atif-cli/pyproject.toml:^\s*"atif-',
     'packages/atif-analytics/pyproject.toml:^\s*"atif-models==',
 ]
@@ -568,7 +577,13 @@ version_files = [
 # directly), never through atif-duck.
 # ---------------------------------------------------------------------------
 [tool.importlinter]
-root_packages = ["atif_converter", "atif_corpus", "atif_duck", "atif_models", "atif_analytics", "atif_embed", "atif_cli"]
+root_packages = ["atif_platform", "atif_converter", "atif_corpus", "atif_duck", "atif_models", "atif_analytics", "atif_embed", "atif_cli"]
+
+[[tool.importlinter.contracts]]
+name = "atif-platform has no dependencies on its callers"
+type = "forbidden"
+source_modules = ["atif_platform"]
+forbidden_modules = ["atif_converter", "atif_corpus", "atif_duck", "atif_models", "atif_analytics", "atif_embed", "atif_cli"]
 
 [[tool.importlinter.contracts]]
 name = "atif-converter layered architecture (application > infrastructure > domain)"
@@ -631,9 +646,9 @@ source_modules = ["atif_analytics"]
 forbidden_modules = ["atif_converter", "atif_corpus", "atif_duck", "atif_embed", "atif_cli"]
 
 # ---------------------------------------------------------------------------
-# coverage.py — branch coverage over the seven member src/ trees.
+# coverage.py — branch coverage over the eight member src/ trees.
 #
-# `source` names the seven import packages rather than the seven
+# `source` names the eight import packages rather than the eight
 # `packages/*/src` paths: the members are installed editable, so a path-based
 # source would double-count a module reached through site-packages and a module
 # reached through the workspace path. Naming the import package makes the two
@@ -645,6 +660,7 @@ parallel = false
 source = [
     "atif_converter",
     "atif_corpus",
+    "atif_platform",
     "atif_duck",
     "atif_models",
     "atif_analytics",
@@ -706,7 +722,9 @@ include = [
     "packages/atif-converter/src",
     "packages/atif-converter/tests",
     "packages/atif-corpus/src",
+    "packages/atif-platform/src",
     "packages/atif-corpus/tests",
+    "packages/atif-platform/tests",
     "packages/atif-duck/src",
     "packages/atif-duck/tests",
     "packages/atif-models/src",
@@ -721,12 +739,13 @@ include = [
     "fuzz",
     "conformance",
 ]
-# The seven member src/ trees, so a first-party import resolves to the
+# The eight member src/ trees, so a first-party import resolves to the
 # workspace source rather than to the editable install's redirect. The
 # conformance tool's directory is here for its uninstalled package.
 extraPaths = [
     "packages/atif-converter/src",
     "packages/atif-corpus/src",
+    "packages/atif-platform/src",
     "packages/atif-duck/src",
     "packages/atif-models/src",
     "packages/atif-analytics/src",
@@ -876,6 +895,7 @@ reportPrivateUsage = "none"
 exclude_dirs = [
     "packages/atif-converter/tests",
     "packages/atif-corpus/tests",
+    "packages/atif-platform/tests",
     "packages/atif-duck/tests",
     "packages/atif-analytics/tests",
     "packages/atif-embed/tests",

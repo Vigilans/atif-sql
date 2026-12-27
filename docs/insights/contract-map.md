@@ -1,7 +1,7 @@
 # atif-sql · Contract map
 
 **What counts as a contract here.** This workspace has almost no shared-type imports to trace,
-because `pyproject.toml:619-628` forbids most of them: the independent members may never import
+because `pyproject.toml:634-643` forbids most of them: the independent members may never import
 each other, and atif-analytics may import only atif-models. What crosses a module boundary instead
 is a **shape agreed by two packages that cannot reference one another's symbols**: a file layout, a
 JSON key order, a column projection, a `typing.Protocol` typed to a document rather than to an
@@ -22,13 +22,13 @@ single most important structural fact for reading this file. `RealConverter`
 (`packages/atif-corpus/src/atif_corpus/domain/ports.py:101`) by shape alone; it names the
 Protocol only in its docstring, and the Protocol can't name it back, because atif-corpus may never
 import atif-converter. The Protocol name appears at only these import sites in the whole workspace:
-`packages/atif-corpus/src/atif_corpus/application/materialize.py:172` (the module that CALLS it),
+`packages/atif-corpus/src/atif_corpus/application/materialize.py:174` (the module that CALLS it),
 `packages/atif-cli/tests/test_converter_adapter.py:17`, and
 `packages/atif-cli/tests/test_codex_cli.py:26` (the tests that bind the two together in an
 annotation). So each Protocol row below has a producer of the shape and an implementer that never
 imports it; the type system meets the two only at a typed site (an annotated test binding, a
 factory's annotated return, a call into a port-typed parameter), and the answer to "who finds out
-if the shape drifts" is one of those sites or nobody. Do not read a Protocol row as a dependency edge: `pyproject.toml:619-622` forbids the edge
+if the shape drifts" is one of those sites or nobody. Do not read a Protocol row as a dependency edge: `pyproject.toml:634-637` forbids the edge
 it would imply.
 
 Every contract below names its producer, its consumers, the verbatim shape, the assumptions
@@ -58,7 +58,7 @@ The sections below aren't ranked; "Other contracts" at the end collects the smal
   `meta.json` and opens each stored trajectory with its own DuckDB connection.
 - `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:74-77`: declares
   `TRAJECTORY_FILENAME` / `EDGES_FILENAME` / `META_FILENAME` again as its own constants.
-- `packages/atif-corpus/src/atif_corpus/application/materialize.py:691-731`: the writer side, the
+- `packages/atif-corpus/src/atif_corpus/application/materialize.py:693-733`: the writer side, the
   only place the artifacts are produced.
 - `packages/atif-cli/tests/test_artifact_names_twin_pin.py:29`: pins the writer's names against
   every reader's copy, and `:19` pins the `.zst` suffix.
@@ -91,9 +91,9 @@ A corpus written by an older build keeps the plain `trajectory.json`, `edges.jso
 `session_events.jsonl`, plus five per-session parquet files, until `atif-sql corpus slim` converts
 it, and every reader accepts either spelling. The parquet files are a cache of what the views
 compute from the trajectory, never a source of truth, and materialize doesn't write them: the CLI
-passes no artifact producer (`packages/atif-cli/src/atif_cli/app.py:990-992`), and the lake loader
+passes no artifact producer (`packages/atif-cli/src/atif_cli/app.py:995-997`), and the lake loader
 runs atif-duck's `ColumnarArtifactProducer` to stage each session it loads
-(`packages/atif-duck/src/atif_duck/infrastructure/lake.py:561`). atif-duck reads a session's own
+(`packages/atif-duck/src/atif_duck/infrastructure/lake.py:574`). atif-duck reads a session's own
 parquet files only when `meta.columnar_schema` matches its version and all five are present and
 non-empty (`packages/atif-duck/src/atif_duck/infrastructure/columnar.py:116`), and falls back to
 the trajectory per session otherwise. The names and the schema version live in
@@ -107,10 +107,10 @@ whatever keys an `ArtifactProducer` returns into `meta.json`.
   dirs where `v_raw_meta` has a row (the trajectory list is built from `v_raw_meta` too); `packages/atif-embed/src/atif_embed/infrastructure/corpus_text_rows.py:175-180` skips a dir with no `meta.json`;
   `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:210-223` does the same and logs a warning. Nothing in the file layout expresses
   this: it's a write-ORDER promise made at
-  `packages/atif-corpus/src/atif_corpus/application/materialize.py:635-638`.
+  `packages/atif-corpus/src/atif_corpus/application/materialize.py:637-640`.
 - **No reader ever sees a partially written directory**, because the writer stages every
   per-session artifact under `<corpus_root>/.staging/` and swaps the whole dir into place
-  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:656` and `:733`), and `.staging` is deliberately outside `sessions/` so a DuckDB glob
+  (`packages/atif-corpus/src/atif_corpus/application/materialize.py:658` and `:735`), and `.staging` is deliberately outside `sessions/` so a DuckDB glob
   can't reach it (`packages/atif-corpus/src/atif_corpus/domain/layout.py:89-94`). A `SIGKILL` or power loss inside the swap leaves the session missing rather than torn.
 - **`trajectory.json` is ONE JSON document, `edges.jsonl` is newline-delimited.** atif-duck encodes
   that split in its reader choice at `packages/atif-duck/src/atif_duck/infrastructure/registry.py:25-28`, and in its read bounds: the bound for a
@@ -125,18 +125,18 @@ whatever keys an `ArtifactProducer` returns into `meta.json`.
   `packages/atif-corpus/src/atif_corpus/domain/watermark.py:11-12`). atif-duck types the column
   `BIGINT` at `packages/atif-duck/src/atif_duck/domain/raw_readers.py:101`, which preserves the magnitude but drops the unit from the schema.
 - **`materialized_at` is an ISO-8601 UTC string, not a timestamp.** atif-duck projects it as
-  `VARCHAR` (`packages/atif-duck/src/atif_duck/domain/raw_readers.py:105`); the CLI supplies it (`packages/atif-cli/src/atif_cli/app.py:978`).
+  `VARCHAR` (`packages/atif-duck/src/atif_duck/domain/raw_readers.py:105`); the CLI supplies it (`packages/atif-cli/src/atif_cli/app.py:983`).
 
 **The hand-written contract and the manifests split the job.** Its CLI heading
 (`docs/CONTRACT.md:300`) names atif-cli the package that composes the others. The atif-cli
-manifest declares five siblings (`packages/atif-cli/pyproject.toml:32-36`) and the CLI imports
+manifest declares five siblings (`packages/atif-cli/pyproject.toml:33-37`) and the CLI imports
 every one of them; atif-models reaches it through atif-analytics, which imports atif-models
 (`packages/atif-analytics/pyproject.toml:23`) as the import-linter contracts permit.
 `docs/CONTRACT.md:17-19` leaves VSS/`semantic_search` and the analytics pipelines to
 `docs/CONTRACT-V2.md` rather than ruling them out; both are shipped commands (the `atif-analytics`
-and `atif-embed` pins at `packages/atif-cli/pyproject.toml:32` and `:36`, plus the `analyze`,
-`embed`, and `search` commands at `packages/atif-cli/src/atif_cli/app.py:1725`, `:1912`, and
-`:2142`). Read `docs/CONTRACT.md:22-60` as authoritative for the layout (that's the part the
+and `atif-embed` pins at `packages/atif-cli/pyproject.toml:33` and `:37`, plus the `analyze`,
+`embed`, and `search` commands at `packages/atif-cli/src/atif_cli/app.py:1730`, `:1917`, and
+`:2147`). Read `docs/CONTRACT.md:22-60` as authoritative for the layout (that's the part the
 packages actually implement) and the manifests as authoritative for who imports whom.
 
 **Drift risk:** a new artifact, a renamed file, or a new `meta.json` key must be applied in every
@@ -156,12 +156,12 @@ write side. Any layout change starts there and then greps the reader modules nam
 
 **Consumers:**
 
-- `packages/atif-cli/src/atif_cli/app.py:2483-2535`: the `schema` command reads `VIEW_SCHEMA`,
+- `packages/atif-cli/src/atif_cli/app.py:2488-2540`: the `schema` command reads `VIEW_SCHEMA`,
   `MACRO_SIGNATURES`, `ANALYTICS_VIEW_SCHEMA`, and `ANALYTICS_MACRO_SIGNATURES`, tags each object
   with its `requires` value, and answers with no DuckDB connection.
 - `packages/atif-duck/src/atif_duck/domain/examples.py:35-44`: the examples generator imports every
   catalog and derives one runnable query per object.
-- `packages/atif-cli/src/atif_cli/app.py:2442`: the `examples` command calls
+- `packages/atif-cli/src/atif_cli/app.py:2447`: the `examples` command calls
   `build_examples()`.
 - `packages/atif-duck/tests/test_duck_views.py:51` and `:67`: the `DESCRIBE`-vs-`VIEW_SCHEMA` and
   DDL-vs-`MACRO_SIGNATURES` drift tests.
@@ -213,7 +213,7 @@ MACRO_SIGNATURES: dict[str, tuple[str, ...]] = {
   `SELECT * FROM name(args)` for a member and `SELECT name(args)` otherwise, so a macro whose DDL
   gains or loses `AS TABLE` breaks every derived example, pinned by the regex test at
   `packages/atif-duck/tests/test_examples.py:227`.
-- **The catalog is answerable without a corpus.** `packages/atif-cli/src/atif_cli/app.py:2492-2494` states the sub-50 ms,
+- **The catalog is answerable without a corpus.** `packages/atif-cli/src/atif_cli/app.py:2497-2499` states the sub-50 ms,
   no-DuckDB-bind guarantee the `schema` command rests on; a runtime `DESCRIBE` would violate it.
 - **The raw readers are deliberately NOT in `VIEW_NAMES`** (`packages/atif-duck/src/atif_duck/infrastructure/registry.py:141-142`), so a
   consumer enumerating `VIEW_NAMES` does not see `v_raw_trajectories` and friends.
@@ -226,7 +226,7 @@ drift test against a store built at a non-default `output_dimension` before chan
 
 ## The import-linter architecture contracts
 
-**Producer:** `pyproject.toml:567-628`
+**Producer:** `pyproject.toml:576-643`
 
 **Consumers:**
 
@@ -266,31 +266,31 @@ forbidden_modules = ["atif_converter", "atif_corpus", "atif_duck", "atif_embed",
 **Assumptions consumers make:**
 
 - **atif-cli is the only composition root**, and it is absent from both the `independence` module
-  list (`pyproject.toml:622`) and the `forbidden` source list (`pyproject.toml:627`). The one module that imports
+  list (`pyproject.toml:637`) and the `forbidden` source list (`pyproject.toml:642`). The one module that imports
   two independent packages at module scope is `packages/atif-cli/src/atif_cli/converter_adapter.py:64-74`
   (`app.py` imports them inside command bodies), and its
   docstring names that privilege explicitly at `packages/atif-cli/src/atif_cli/converter_adapter.py:5-9`.
 - **atif-analytics is absent from the independence list on purpose** so it can compose atif-models,
   with the `forbidden` contract pinning its other edges shut; the reasoning is inline at
-  `pyproject.toml:614-618`. Verified: `grep -rn 'atif_duck' packages/atif-analytics/` finds two
+  `pyproject.toml:629-633`. Verified: `grep -rn 'atif_duck' packages/atif-analytics/` finds two
   prose mentions of the authorship twin and no import, so the CONTRACT-V2-era design of reading atif-duck's views is not what the code does.
-- **atif-duck declares no `layers` contract.** Five members do (`pyproject.toml:570-612`), atif-models
+- **atif-duck declares no `layers` contract.** Five members do (`pyproject.toml:579-627`), atif-models
   among them with just `infrastructure > domain`; atif-duck has the same two layers, `domain/` and
   `infrastructure/`, and no contract orders them, so its `domain/` staying free of infrastructure
   imports is a convention.
 - **Every layered member's `domain/` is the innermost layer**, which is why every port Protocol lives
   in `domain/ports.py` and none in an `application/ports.py`: no such file exists in this
   workspace.
-- **The comment at `pyproject.toml:614-618` grants a permission that atif-cli doesn't exercise.**
+- **The comment at `pyproject.toml:629-633` grants a permission that atif-cli doesn't exercise.**
   It leaves atif-cli and atif-analytics free to import atif-models, and atif-cli neither declares
-  atif-models in `packages/atif-cli/pyproject.toml:32-36` nor imports it from `src/`:
+  atif-models in `packages/atif-cli/pyproject.toml:33-37` nor imports it from `src/`:
   `grep -rn 'atif_models' packages/atif-cli/` finds one test import
   (`packages/atif-cli/tests/test_analyze_lake.py:46`). The live atif-models edge is
   atif-analytics' alone, its import sites led by
   `packages/atif-analytics/src/atif_analytics/application/use_cases/_shared.py:32-33`.
 - **Every cross-package import under `src/` is INDENTED** (inside a function body or a
   `TYPE_CHECKING` block) because `PLC0415` is ignored workspace-wide to satisfy the lean-import
-  test (`pyproject.toml:227`). The exceptions are module-scope imports in atif-cli
+  test (`pyproject.toml:229`). The exceptions are module-scope imports in atif-cli
   modules that are themselves only ever imported inside a command body:
   `packages/atif-cli/src/atif_cli/converter_adapter.py:64-74`,
   `packages/atif-cli/src/atif_cli/duck_errors.py:27`,
@@ -300,7 +300,7 @@ forbidden_modules = ["atif_converter", "atif_corpus", "atif_duck", "atif_embed",
   import siblings at module scope. That's why every count in this file comes from an unanchored
   grep confirmed at the site.
 
-**Drift risk:** a new workspace member that is not added to `root_packages` (`pyproject.toml:568`) is silently
+**Drift risk:** a new workspace member that is not added to `root_packages` (`pyproject.toml:577`) is silently
 unchecked: import-linter reports every contract kept while the new package imports whatever it
 likes. Mitigation: adding a `packages/*` member means adding it to `root_packages` and giving it
 either a `layers` contract or a place in the `independence` list in the same commit.
@@ -430,7 +430,7 @@ a mismatched adapter fails the typecheck gate.
   `_EDGE_COLUMNS`), the same keys in the same order with DuckDB types.
 - `packages/atif-analytics/src/atif_analytics/infrastructure/corpus_reader.py:382-401`: reads the
   `uuid` field for the conflicts pipeline's returned-uuid validity guard.
-- `packages/atif-corpus/src/atif_corpus/application/materialize.py:695-698`: writes the lines and
+- `packages/atif-corpus/src/atif_corpus/application/materialize.py:697-700`: writes the lines and
   owns line termination.
 - `packages/atif-duck/src/atif_duck/domain/catalog.py:94`: the `messages` view publishes this
   surface, every key but `tool_use_ids`, plus `session_id`.
@@ -457,7 +457,7 @@ EDGE_FIELDS: tuple[str, ...] = (
 - **The producer emits lines WITHOUT trailing newlines and the writer adds them.** Stated on the
   port's `edges_lines` field at
   `packages/atif-corpus/src/atif_corpus/domain/ports.py:74-77` and honoured at
-  `packages/atif-corpus/src/atif_corpus/application/materialize.py:695-698`; a producer that terminated its own lines would double them.
+  `packages/atif-corpus/src/atif_corpus/application/materialize.py:697-700`; a producer that terminated its own lines would double them.
 - **`parent_uuid` is a nullable string, and atif-duck declares it `VARCHAR` outright** rather than
   letting JSON union inference decide; the reason is recorded at `packages/atif-duck/src/atif_duck/domain/raw_readers.py:57-61`.
 - **`tool_use_ids` means two different things by record type**: tool_use block ids for assistant
@@ -550,7 +550,7 @@ class TextRowsPort(Protocol):
   yielded with `replaces_existing=True` (`packages/atif-embed/src/atif_embed/domain/ports.py:108-111`), and the caller must delete before
   appending or the uuid fans out to two vectors
   (`packages/atif-embed/src/atif_embed/application/embed.py:219-226`).
-- **The CLI injects only the text-rows port.** `packages/atif-cli/src/atif_cli/app.py:2051-2057` calls
+- **The CLI injects only the text-rows port.** `packages/atif-cli/src/atif_cli/app.py:2056-2062` calls
   `run_backfill` with `corpus_root`, `settings`, `text_rows` (`DuckDbTextRows`, wrapped in
   `LakeTextRows` unless `--no-lake` is passed), `limit`, and `dry_run`; the use case constructs the
   default store and embedder itself under deferred imports (`packages/atif-embed/src/atif_embed/application/embed.py:114-117`, `packages/atif-embed/src/atif_embed/application/embed.py:173-176`),
@@ -568,7 +568,7 @@ class TextRowsPort(Protocol):
   check those too. `LakeTextRows` has no member sweep: its one static link is a test passing it as
   `run_backfill`'s `text_rows` argument
   (`packages/atif-embed/tests/test_lake_text_rows.py:265`), which pyright checks and ty doesn't,
-  because ty ignores argument types under `packages/*/tests/` (`pyproject.toml:464-471`). The
+  because ty ignores argument types under `packages/*/tests/` (`pyproject.toml:470-477`). The
   CLI types its own `text_rows` as `Any`.
 
 **Drift risk:** `dimension` is read once per run and stamped on every row (`packages/atif-embed/src/atif_embed/application/embed.py:178`), so
@@ -584,8 +584,8 @@ construction from settings: `packages/atif-embed/src/atif_embed/infrastructure/c
 
 **Consumers:**
 
-- `packages/atif-corpus/src/atif_corpus/application/materialize.py:172`: imports the port;
-  annotated at `packages/atif-corpus/src/atif_corpus/application/materialize.py:615` and `packages/atif-corpus/src/atif_corpus/application/materialize.py:1501`.
+- `packages/atif-corpus/src/atif_corpus/application/materialize.py:174`: imports the port;
+  annotated at `packages/atif-corpus/src/atif_corpus/application/materialize.py:617` and `packages/atif-corpus/src/atif_corpus/application/materialize.py:1485`.
 - `packages/atif-cli/src/atif_cli/converter_adapter.py:80-148`: `RealConverter`, the production
   adapter and the only module importing both atif-converter and atif-corpus at module scope.
 - `packages/atif-corpus/src/atif_corpus/infrastructure/fake_converter.py:72`: the test adapter
@@ -593,7 +593,7 @@ construction from settings: `packages/atif-embed/src/atif_embed/infrastructure/c
 - `packages/atif-cli/tests/test_converter_adapter.py:17`: asserts the mapping and binds
   `RealConverter` to the port annotation at `packages/atif-cli/tests/test_converter_adapter.py:95`;
   `packages/atif-cli/tests/test_codex_cli.py:156` binds the Codex-configured adapter the same way.
-- `packages/atif-cli/src/atif_cli/app.py:976`: wires `RealConverter(agent=settings.agent)` into the
+- `packages/atif-cli/src/atif_cli/app.py:981`: wires `RealConverter(agent=settings.agent)` into the
   use case.
 
 **Shape:**
@@ -633,7 +633,7 @@ class ConverterPort(Protocol):
   `packages/atif-cli/tests/test_converter_adapter.py:95`, whose own comment
   (`packages/atif-cli/tests/test_converter_adapter.py:93-94`) states that the assignment is what ty
   verifies, and its Codex twin at `packages/atif-cli/tests/test_codex_cli.py:156`, plus the CLI's
-  call at `packages/atif-cli/src/atif_cli/app.py:976`, which hands the adapter to materialize's
+  call at `packages/atif-cli/src/atif_cli/app.py:981`, which hands the adapter to materialize's
   `converter: ConverterPort` parameter. A signature change on either side fails the typecheck gate
   at those sites, not at materialize time.
 - **The port is typed to `docs/CONTRACT.md`'s artifact shapes, not to converter internals**:
@@ -647,13 +647,13 @@ class ConverterPort(Protocol):
   (`packages/atif-cli/src/atif_cli/converter_adapter.py:129-130`, reasoning at `packages/atif-cli/src/atif_cli/converter_adapter.py:49-53`).
 - **`trajectory_dict` is the ENRICHED trajectory and is NOT yet compact-serialized.** The writer
   owns `separators=(",", ":")`; the mapping decision is stated at `packages/atif-cli/src/atif_cli/converter_adapter.py:30-31` and
-  the writer applies it at `packages/atif-corpus/src/atif_corpus/application/materialize.py:691-693`.
+  the writer applies it at `packages/atif-corpus/src/atif_corpus/application/materialize.py:693-695`.
 - **`loss_report_dict` is `LossReport.to_json()`-shaped with enum members flattened to strings**
   (`packages/atif-cli/src/atif_cli/converter_adapter.py:32-33`), which is what makes it readable by atif-duck's
   `LOSS_REPORT_COLUMNS` projection at `packages/atif-duck/src/atif_duck/domain/raw_readers.py:77-90`.
 - **Importing the adapter loads atif-converter and its ATIF pydantic models.** `packages/atif-cli/src/atif_cli/converter_adapter.py:55-57` forbids importing it at
-  `atif_cli.app` module scope, and `packages/atif-cli/src/atif_cli/app.py:940` obeys by importing inside the command body,
-  enforced by the fresh-interpreter lean-import test named at `pyproject.toml:227`.
+  `atif_cli.app` module scope, and `packages/atif-cli/src/atif_cli/app.py:945` obeys by importing inside the command body,
+  enforced by the fresh-interpreter lean-import test named at `pyproject.toml:229`.
 
 **Drift risk:** the `dict[str, Any]` fields mean a converter that renames a trajectory key
 type-checks perfectly and produces artifacts atif-duck's explicit projections silently null out;
@@ -837,16 +837,16 @@ DEV_ONLY: frozenset[str] = frozenset({"harbor", "litellm"})
 
 ## The workspace members' `==0.3.0` sibling pins
 
-**Producer:** `packages/atif-cli/pyproject.toml:32-36` and
+**Producer:** `packages/atif-cli/pyproject.toml:33-37` and
 `packages/atif-analytics/pyproject.toml:23`
 
 **Consumers:**
 
-- `pyproject.toml:551-556`: commitizen's `version_files`, which rewrites every pin on each bump.
-- `packages/atif-cli/pyproject.toml:60-65`: `[tool.uv.sources]`, the local-workspace resolution
+- `pyproject.toml:557-562`: commitizen's `version_files`, which rewrites every pin on each bump.
+- `packages/atif-cli/pyproject.toml:61-67`: `[tool.uv.sources]`, the local-workspace resolution
   that these pins deliberately do NOT express.
 - `packages/atif-analytics/pyproject.toml:47-48`: the same pairing for its single sibling dependency.
-- `pyproject.toml:508-511`: `[tool.commitizen] version = "0.3.0"`, the one version this repo
+- `pyproject.toml:514-517`: `[tool.commitizen] version = "0.3.0"`, the one version this repo
   publishes.
 - `pyproject.toml:16-17`: the distribution is named `atif-sql` at the workspace root, while the
   console script's module stays `atif_cli` in a member.
@@ -884,27 +884,27 @@ no sibling, so these six pins are every edge between members.
   release never builds (`pyproject.toml:10-14`); the one published wheel is the root's, its
   `dependencies` hold no `atif-*` entry (`pyproject.toml:34-40`), and
   `packages/atif-cli/tests/test_distribution.py:143` fails if one reaches it. The comment at
-  `packages/atif-cli/pyproject.toml:24-31` reasons as if the manifest shipped: the pins keep
+  `packages/atif-cli/pyproject.toml:24-32` reasons as if the manifest shipped: the pins keep
   the workspace coherent, and `[tool.uv.sources]` is what resolves them.
 - **One version covers the whole repository.** commitizen reads its own `version` key rather than
-  the PEP 621 field (`pyproject.toml:508-511`), and `version_files` propagates it to the published
+  the PEP 621 field (`pyproject.toml:514-517`), and `version_files` propagates it to the published
   `[project] version` and to every member manifest; a separate number per member for one artifact is the
   shape being refused.
 - **The pin entries in `version_files` are per-file rather than globbed on purpose**, because
-  `--check-consistency` requires a hit in every matched file and five of the seven members
-  pin no sibling (`pyproject.toml:542-544`).
+  `--check-consistency` requires a hit in every matched file and some members
+  pin no sibling (`pyproject.toml:548-550`).
 - **The lockfile must land in the same commit as the versions it resolves.** `pre_bump_hooks` run
   `uv lock` and `git add uv.lock` after the rewrite and before the commit
-  (`pyproject.toml:526-536`), because `uv.lock` records every member's version and
+  (`pyproject.toml:532-542`), because `uv.lock` records every member's version and
   `mise run lock:check` would otherwise fail on the release commit itself.
 - **A breaking change moves 0.3.0 to 0.4.0, not 1.0.0**, because `major_version_zero = true`
-  (`pyproject.toml:517-519`); reaching 1.0.0 is a decision, not a side effect of a `!` in a subject
+  (`pyproject.toml:523-525`); reaching 1.0.0 is a decision, not a side effect of a `!` in a subject
   line.
 
 **Drift risk:** a hand-edited pin, or a renamed member whose pin line stops matching its
 `version_files` regex, goes stale silently until a release. Mitigation: `--check-consistency` fails
 rather than skipping a file that no longer contains the current version; the guarantee is stated at
-`pyproject.toml:537-540`.
+`pyproject.toml:543-546`.
 
 ## Other contracts
 
@@ -915,10 +915,10 @@ rather than skipping a file that no longer contains the current version; the gua
   `record_counts` and `gaps_observed` stay `JSON` because they are an enum-keyed dict and a sorted
   list of enum values.
 - **The `meta.json` provenance record**: written at
-  `packages/atif-corpus/src/atif_corpus/application/materialize.py:706-731`, projected at
+  `packages/atif-corpus/src/atif_corpus/application/materialize.py:708-733`, projected at
   `packages/atif-duck/src/atif_duck/domain/raw_readers.py:99-121`. `harbor_version` (the vendored
   models' upstream release) and `converter_version` (the `atif-sql` release) are supplied by the
-  CLI (`packages/atif-cli/src/atif_cli/app.py:981` and `:986`), so the corpus records which
+  CLI (`packages/atif-cli/src/atif_cli/app.py:986` and `:991`), so the corpus records which
   converter built it without atif-corpus importing either.
 - **The embeddings-store row shape**: the Arrow fields written at
   `packages/atif-embed/src/atif_embed/infrastructure/lance_store.py:182-188`, of which the
@@ -973,7 +973,7 @@ rather than skipping a file that no longer contains the current version; the gua
   `output_dimension: int | None = None`, and an unset width takes the provider's default from
   `packages/atif-embed/src/atif_embed/infrastructure/settings.py:36` (1024 for Cohere, 768 for
   Gemma). Cohere's 1024 is the value the static catalog hardcodes as `FLOAT[1024]`.
-- **The lean-import contract**: `pyproject.toml:227` and `pyproject.toml:242-245` record that `atif_cli.app` must not
+- **The lean-import contract**: `pyproject.toml:229` and `pyproject.toml:244-247` record that `atif_cli.app` must not
   import duckdb, harbor, boto3, or polars at module scope, asserted in a fresh interpreter
   by `packages/atif-cli/tests/test_lean_import.py`; the deferred-import sites exist because of it.
 - **The other ports, satisfied the same way**: atif-corpus's `ArtifactProducer`
@@ -981,8 +981,8 @@ rather than skipping a file that no longer contains the current version; the gua
   `ColumnarArtifactProducer` fits (`packages/atif-duck/src/atif_duck/infrastructure/columnar.py:450`)
   and which the CLI's `materialize` doesn't inject, and `SessionSink`
   (`packages/atif-corpus/src/atif_corpus/domain/ports.py:155`), which atif-duck's
-  `DuckLakeSessionSink` fits (`packages/atif-duck/src/atif_duck/infrastructure/lake.py:868`) and
-  the CLI wires in at `packages/atif-cli/src/atif_cli/app.py:1001`; atif-embed's `LakeStepsPort` and
+  `DuckLakeSessionSink` fits (`packages/atif-duck/src/atif_duck/infrastructure/lake.py:881`) and
+  the CLI wires in at `packages/atif-cli/src/atif_cli/app.py:1006`; atif-embed's `LakeStepsPort` and
   `LakeStepSnapshot` (`packages/atif-embed/src/atif_embed/domain/ports.py:198` and `:150`), which
   atif-cli's `DuckLakeSteps` fits (`packages/atif-cli/src/atif_cli/embed_lake.py:70`); and
   atif-analytics' `SessionSource` (`packages/atif-analytics/src/atif_analytics/domain/ports.py:41`),

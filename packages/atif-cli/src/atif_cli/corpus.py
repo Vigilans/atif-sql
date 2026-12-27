@@ -282,6 +282,8 @@ def _slim_corpus(
         )
         if verified.clean:
             for path in parquet:
+                if sys.platform == "win32" and path.exists() and not path.is_symlink():
+                    path.chmod(0o600)
                 path.unlink(missing_ok=True)
             report.parquet_action = "deleted"
             report.parquet_note = "lake verify without them was clean"

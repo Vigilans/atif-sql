@@ -187,7 +187,7 @@ class TestAFailingSink:
     ) -> None:
         _write_all(source_root)
         run(source_root, corpus_root, RecordingSink(fail_calls=1))
-        write_session(source_root, SESSION_A, mtime_ns=STALE_NS + 1)
+        write_session(source_root, SESSION_A, mtime_ns=STALE_NS + 100)
         report = run(source_root, corpus_root, None)
         assert report.materialized_count == 1
         assert _pending(corpus_root) == SESSIONS

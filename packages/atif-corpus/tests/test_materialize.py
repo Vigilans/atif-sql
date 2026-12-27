@@ -21,6 +21,7 @@ from corpus_fixtures import (
     STALE_NS,
     read_artifact_bytes,
     read_artifact_text,
+    unlistable,
     write_session,
 )
 
@@ -116,7 +117,7 @@ class TestFirstPass:
         # main + flat subagent + workflow-nested subagent + the subagent's sidecar
         assert len(meta["source_files"]) == 4
         assert sum(f.endswith(".meta.json") for f in meta["source_files"]) == 1
-        assert any("workflows/wf_001" in f for f in meta["source_files"])
+        assert any("workflows/wf_001" in Path(f).as_posix() for f in meta["source_files"])
 
     def test_watermark_written_across_all_source_files(
         self, source_root: Path, corpus_root: Path
@@ -183,7 +184,7 @@ class TestQuiescenceAndWatermark:
             / "wf_001"
             / "agent-bbbb.jsonl"
         )
-        os.utime(nested, ns=(STALE_NS + 1, STALE_NS + 1))
+        os.utime(nested, ns=(STALE_NS + 100, STALE_NS + 100))
         report = run(source_root, corpus_root, converter)
         assert report.materialized_count == 1
 
@@ -198,7 +199,7 @@ class TestQuiescenceAndWatermark:
 
         sidecar = source_root / "-proj-a" / SESSION_A / "subagents" / "agent-aaaa.meta.json"
         sidecar.write_text('{"agentType":"Explore"}\n')
-        os.utime(sidecar, ns=(STALE_NS + 1, STALE_NS + 1))
+        os.utime(sidecar, ns=(STALE_NS + 100, STALE_NS + 100))
         report = run(source_root, corpus_root, converter)
         assert report.materialized_count == 1
 
@@ -449,7 +450,7 @@ class TestTornArtifactSets:
 
         # Touch the source so the session replans, then crash the edges
         # write (i.e. AFTER trajectory, BEFORE edges) on the next pass.
-        os.utime(main, ns=(STALE_NS + 1, STALE_NS + 1))
+        os.utime(main, ns=(STALE_NS + 100, STALE_NS + 100))
         import atif_corpus.application.materialize as mat_mod
 
         def _boom(path: Path, text: str) -> None:
@@ -477,7 +478,7 @@ class TestTornArtifactSets:
     ) -> None:
         main = write_session(source_root, SESSION_A, mtime_ns=STALE_NS)
         run(source_root, corpus_root, FakeConverter())
-        os.utime(main, ns=(STALE_NS + 1, STALE_NS + 1))
+        os.utime(main, ns=(STALE_NS + 100, STALE_NS + 100))
         import atif_corpus.application.materialize as mat_mod
 
         def _boom(path: Path, text: str) -> None:
@@ -564,8 +565,8 @@ class TestCrashResidueRecovery:
         assert (aside / "meta.json").read_text() == '{"generation":"previous"}'
 
     @pytest.mark.skipif(
-        os.geteuid() == 0,
-        reason="root can signal every pid, so no pid reaches the PermissionError branch",
+        os.name == "nt" or os.geteuid() == 0,
+        reason="requires a non-root POSIX user and a root-owned PID 1",
     )
     def test_sweep_spares_a_live_pid_owned_by_another_user(
         self, source_root: Path, corpus_root: Path
@@ -719,11 +720,8 @@ class TestUnlistableProjectDirs:
         watermark_before = json.loads(layout.watermark_path.read_text())
 
         project_dir = source_root / "-proj-a"
-        project_dir.chmod(0o000)
-        try:
+        with unlistable(project_dir):
             report = run(source_root, corpus_root, FakeConverter())
-        finally:
-            project_dir.chmod(0o755)
 
         assert report.removed_session_ids == ()
         assert layout.session_dir(SESSION_A).is_dir()
@@ -761,11 +759,8 @@ class TestUnlistableProjectDirs:
         layout.watermark_path.write_text(json.dumps(pruned))
 
         project_dir = source_root / "-proj-a"
-        project_dir.chmod(0o000)
-        try:
+        with unlistable(project_dir):
             report = run(source_root, corpus_root, FakeConverter())
-        finally:
-            project_dir.chmod(0o755)
 
         # Nothing resolved it, so only the wholesale skip can have saved it.
         assert SESSION_A not in report.unreadable_session_ids
@@ -781,11 +776,8 @@ class TestUnlistableProjectDirs:
         run(source_root, corpus_root, FakeConverter())
 
         project_dir = source_root / "-proj-a"
-        project_dir.chmod(0o000)
-        try:
+        with unlistable(project_dir):
             run(source_root, corpus_root, FakeConverter())
-        finally:
-            project_dir.chmod(0o755)
 
         recovered = run(source_root, corpus_root, FakeConverter())
         assert recovered.up_to_date_count == 1
@@ -810,11 +802,8 @@ class TestUnlistableProjectDirs:
         layout = CorpusLayout(corpus_root=corpus_root)
         watermark_before = json.loads(layout.watermark_path.read_text())
 
-        source_root.chmod(0o000)
-        try:
+        with unlistable(source_root):
             report = run(source_root, corpus_root, FakeConverter())
-        finally:
-            source_root.chmod(0o755)
 
         assert report.removed_session_ids == ()
         assert layout.session_dir(SESSION_A).is_dir()
@@ -844,11 +833,8 @@ class TestUnlistableProjectDirs:
         watermark[str(source_root / "stray.jsonl")] = STALE_NS
         layout.watermark_path.write_text(json.dumps(watermark))
 
-        source_root.chmod(0o000)
-        try:
+        with unlistable(source_root):
             report = run(source_root, corpus_root, FakeConverter())
-        finally:
-            source_root.chmod(0o755)
 
         assert report.unreadable_session_ids == (SESSION_A,)
         assert "stray" not in report.unreadable_session_ids

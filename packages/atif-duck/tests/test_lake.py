@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import shutil
 from collections.abc import Generator
 from pathlib import Path
@@ -182,7 +183,7 @@ class TestSchema:
         lake_mod.load_ducklake(con)
         lake_mod._attach(con, layout.reader_catalog_path, layout.data_dir, read_only=True)
         steps_files = [
-            str(row[0])
+            Path(row[0]).as_posix()
             for row in _rows(
                 con, "SELECT data_file FROM ducklake_list_files(?, 'steps')", [LAKE_ALIAS]
             )
@@ -190,7 +191,7 @@ class TestSchema:
         assert steps_files
         assert all("agent=claude-code/corpus=corpus-a/year=2026/month=" in f for f in steps_files)
         meta_files = [
-            str(row[0])
+            Path(row[0]).as_posix()
             for row in _rows(
                 con, "SELECT data_file FROM ducklake_list_files(?, 'session_meta')", [LAKE_ALIAS]
             )
@@ -341,6 +342,7 @@ class TestSink:
         with pytest.raises(LakeCorpusConflictError):
             rebuild_lake(layout, [corpus, LakeCorpus(other, "claude-code")])
 
+    @pytest.mark.skipif(os.name == "nt", reason="Windows file permissions use ACLs")
     def test_the_lock_file_is_private_to_its_owner(self, tmp_path: Path) -> None:
         layout = LakeLayout(tmp_path / "lake")
         with writer_lock(layout, timeout_seconds=1):

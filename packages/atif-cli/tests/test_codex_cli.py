@@ -378,6 +378,7 @@ class TestCodexEndToEnd:
         """``--agent codex`` must select the Codex corpus without spelling its path."""
         monkeypatch.delenv("ATIF_SQL_CORPUS_ROOT", raising=False)
         monkeypatch.delenv("ATIF_SQL_SOURCE_ROOT", raising=False)
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
         monkeypatch.setenv("HOME", str(tmp_path))
         monkeypatch.delenv("CODEX_HOME", raising=False)
         (tmp_path / ".codex" / "sessions").mkdir(parents=True)
@@ -391,7 +392,10 @@ class TestCodexEndToEnd:
             query("SELECT count(*) FROM sessions", agent="codex", fmt=OutputFormat.JSON)
 
         captured = capsys.readouterr()
-        assert str(tmp_path / ".atif-sql" / "corpus" / "codex") in captured.out + captured.err
+        assert (
+            str(tmp_path / ".atif-sql" / "corpus" / "codex")
+            in json.loads(captured.err)["error"]["message"]
+        )
 
     def test_agent_awareness_stops_at_the_four_documented_commands(self) -> None:
         """The ``--agent`` surface is a contract: four commands carry it, two do not.

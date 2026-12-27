@@ -251,7 +251,7 @@ class TestReaderErrors:
         from atif_converter.domain.errors import ConversionError
         from atif_converter.infrastructure.harbor_adapter import convert_session
 
-        if os.geteuid() == 0:  # pragma: no cover — root reads a 000 file anyway
+        if os.name == "nt" or os.geteuid() == 0:  # pragma: no cover — root reads a 000 file anyway
             pytest.skip("permission bits do not bind root")
         side_dir = synthetic_session.parent / synthetic_session.stem
         side_file = next(side_dir.rglob("*.jsonl"))

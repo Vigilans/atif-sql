@@ -17,6 +17,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
+    "atif-platform==0.8.0",
     "duckdb>=2.0.0,<3",
     "loguru>=0.7.3",
     # LakeSettings (atif_duck.infrastructure.lake_settings): the lake root and
@@ -41,6 +42,9 @@ Homepage = "https://github.com/laithalsaadoon/atif-sql"
 Repository = "https://github.com/laithalsaadoon/atif-sql"
 Issues = "https://github.com/laithalsaadoon/atif-sql/issues"
 Changelog = "https://github.com/laithalsaadoon/atif-sql/blob/main/CHANGELOG.md"
+
+[tool.uv.sources]
+atif-platform = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.11.14,<0.14"]

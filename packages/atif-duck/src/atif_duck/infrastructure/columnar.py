@@ -625,12 +625,13 @@ class ColumnarArtifactProducer:
         # Durability matches the JSON artifacts: bytes on stable storage before
         # meta.json publishes them. Then read-only, per the module docstring.
         if durable:
-            fd = os.open(target, os.O_RDONLY)
+            fd = os.open(target, os.O_RDWR if os.name == "nt" else os.O_RDONLY)
             try:
                 os.fsync(fd)
             finally:
                 os.close(fd)
-        target.chmod(_ARTIFACT_MODE)
+        if durable or os.name != "nt":
+            target.chmod(_ARTIFACT_MODE)
 
 
 __all__ = [

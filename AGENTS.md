@@ -13,6 +13,7 @@ documents, and layers DuckDB views on top. One corpus holds one agent, and
 uv WORKSPACE (the root is the one published `atif-sql` distribution, whose
 wheel bundles every member; members under `packages/*`):
 
+- `packages/atif-platform`: shared operating system primitives for locks, process probes, atomic file publication, confined transcript reads, and SQLite snapshots. It imports only the standard library. The other members depend on these primitives without importing each other.
 - `packages/atif-converter`: converts Claude Code and Codex transcripts to
   ATIF (ported from harbor's converters, on the ATIF models vendored in
   `atif_converter.domain.atif`); owns the fidelity policy per agent (the known Claude Code

@@ -207,6 +207,11 @@ class TestSourceArchive:
     def test_manifest_paths_that_could_escape_are_rejected(self, path: str) -> None:
         assert archive_path_rejection(path) is not None
 
+    @pytest.mark.skipif(os.name != "nt", reason="Windows reserved names and streams")
+    @pytest.mark.parametrize("path", ["C:/source", "C:source", "source:stream", "dir/CON"])
+    def test_reserved_windows_paths_are_rejected(self, path: str) -> None:
+        assert archive_path_rejection(path) is not None
+
     def test_ordinary_manifest_paths_pass(self) -> None:
         assert archive_path_rejection(f"{SESSION_A}/subagents/agent-a.jsonl") is None
 
@@ -317,7 +322,7 @@ class TestEmptySessions:
         main = write_session(source_root, SESSION_A, mtime_ns=STALE_NS)
         run(source_root, corpus_root, FakeConverter(empty_sessions=frozenset({SESSION_A})))
 
-        os.utime(main, ns=(STALE_NS + 1, STALE_NS + 1))
+        os.utime(main, ns=(STALE_NS + 100, STALE_NS + 100))
         report = run(source_root, corpus_root, FakeConverter())
 
         assert report.materialized_count == 1
