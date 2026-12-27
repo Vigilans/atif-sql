@@ -21,6 +21,7 @@ converted to ATIF).
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Final
@@ -333,8 +334,8 @@ class LegContext:
     def shown(self, path: Path | str) -> str:
         """``path`` as evidence prints it: relative to the repository when it is inside it."""
         text = str(path)
-        prefix = f"{self.options.repo_root}/"
-        return text.removeprefix(prefix)
+        prefix = f"{self.options.repo_root}{os.sep}"
+        return text[len(prefix) :].replace(os.sep, "/") if text.startswith(prefix) else text
 
     def scratch(self, name: str) -> Path:
         """A directory named ``name`` under the run's working directory, created on demand."""

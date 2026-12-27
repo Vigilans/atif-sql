@@ -79,7 +79,10 @@ def test_a_missing_or_empty_root_is_not_run_with_the_reason(tmp_path: Path) -> N
     assert "no session file" in empty.reason
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root lists a directory whatever its mode")
+@pytest.mark.skipif(
+    os.name == "nt" or os.geteuid() == 0,
+    reason="requires POSIX permission bits enforced for a non-root process",
+)
 def test_a_directory_that_cannot_be_listed_makes_the_set_not_run(tmp_path: Path) -> None:
     root = copy_claude_fixtures(tmp_path / "projects")
     locked = root / "-locked"

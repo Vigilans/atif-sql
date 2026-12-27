@@ -354,7 +354,10 @@ class TestScanner:
         assert inventory.records == 1
         assert kept.exists()
 
-    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file whatever its mode")
+    @pytest.mark.skipif(
+        os.name == "nt" or os.geteuid() == 0,
+        reason="requires POSIX permission bits enforced for a non-root process",
+    )
     def test_a_file_that_cannot_be_opened_is_counted_as_unreadable(self, tmp_path: Path) -> None:
         root = tmp_path / "projects"
         locked = _write(root / "-proj" / "locked.jsonl", json.dumps({"type": "holo-frame"}))
@@ -372,7 +375,10 @@ class TestScanner:
         assert stats.files == 1
         assert inventory.records == 1
 
-    @pytest.mark.skipif(os.geteuid() == 0, reason="root lists a directory whatever its mode")
+    @pytest.mark.skipif(
+        os.name == "nt" or os.geteuid() == 0,
+        reason="requires POSIX permission bits enforced for a non-root process",
+    )
     def test_a_directory_that_cannot_be_listed_or_searched_is_counted(self, tmp_path: Path) -> None:
         root = tmp_path / "projects"
         unlisted = _write(root / "-closed" / "a.jsonl", "{}").parent

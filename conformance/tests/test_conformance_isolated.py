@@ -34,7 +34,7 @@ def test_the_command_installs_only_the_requirements_and_never_the_project() -> N
         "--with",
         "extra",
         "python",
-        "conformance/isolated/probe.py",
+        str(_SCRIPT),
         "validate",
         "a.json",
     )

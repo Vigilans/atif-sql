@@ -38,7 +38,7 @@ def _is_main(transcript: TranscriptFile, root: Path, agent: AgentSource) -> bool
 
 def _side_directory(main: Path) -> str:
     """The directory a Claude Code session's side files sit under, with a trailing separator."""
-    return str(main)[: -len(_TRANSCRIPT_SUFFIX)] + "/"
+    return main.as_posix()[: -len(_TRANSCRIPT_SUFFIX)] + "/"
 
 
 def session_set_from_root(
@@ -81,7 +81,10 @@ def session_set_from_root(
         transcript
         for transcript in found
         if transcript.path in main_paths
-        or (agent is not AgentSource.CODEX and str(transcript.path).startswith(side_directories))
+        or (
+            agent is not AgentSource.CODEX
+            and transcript.path.as_posix().startswith(side_directories)
+        )
     )
     chosen = f"the {len(mains)} newest of {total}" if len(mains) < total else f"all {total}"
     return SessionSet(

@@ -336,7 +336,10 @@ class TestNothingUnlookedAtPasses:
         assert _rows(report, "validate") == []
         assert report.exit_code == EXIT_NOT_RUN
 
-    @pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file whatever its mode")
+    @pytest.mark.skipif(
+        os.name == "nt" or os.geteuid() == 0,
+        reason="requires POSIX permission bits enforced for a non-root process",
+    )
     def test_a_file_that_cannot_be_read_makes_the_scan_not_run(self, tmp_path: Path) -> None:
         root = copy_claude_fixtures(tmp_path / "projects")
         session = root / CLAUDE_SESSION

@@ -393,9 +393,9 @@ def _query(
 
 def _written_since_listed(session: Path, session_set: SessionSet) -> bool:
     """Whether a session's file, or one of its side files, changed after the set was collected."""
-    side_prefix = str(session.with_suffix("")) + "/"
+    side_directory = session.with_suffix("")
     for transcript in session_set.files:
-        if transcript.path != session and not str(transcript.path).startswith(side_prefix):
+        if transcript.path != session and not transcript.path.is_relative_to(side_directory):
             continue
         try:
             status = transcript.path.stat()
