@@ -33,7 +33,7 @@ Sources, in dispatch order:
   `read_watermark` at `:376` called from `:1862`, `scan_sources` called at `:1925`, `build_plan` called
   at `:1994`, `_write_session` at `:647` called from `:824`, watermark advanced at `:2036-2040`, report
   built at `:2135`.
-- scanner: `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:267`.
+- scanner: `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:264`.
 - build_plan: `packages/atif-corpus/src/atif_corpus/domain/sessions.py:216`.
 - RealConverter: `packages/atif-cli/src/atif_cli/converter_adapter.py:72`, calling
   `packages/atif-converter/src/atif_converter/application/convert_and_audit.py:242`.

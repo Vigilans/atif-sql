@@ -244,7 +244,7 @@ forbids the import (`packages/atif-corpus/src/atif_corpus/domain/agents.py:25`).
   member stats the source corpus
   (`packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:5`); `SourceScan` keeps a
   genuinely absent transcript separate from a failed `stat`, so a transient error never marks a live
-  session as source-removed (`:107`).
+  session as source-removed (`:104`).
 - `packages/atif-corpus/src/atif_corpus/domain/sessions.py`: `SessionSource`
   (`packages/atif-corpus/src/atif_corpus/domain/sessions.py:44`), `QuiescencePolicy` (`:101`),
   `MaterializationPlan` (`:148`), and `build_plan` (`:216`).

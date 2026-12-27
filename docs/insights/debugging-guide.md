@@ -105,7 +105,7 @@ shell-side refresh log.
 | Torn-session exclusion | stderr WARNING, one line per excluded dir | `Skipping incomplete session dir` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:596-600` |
 | Unreadable-store fallback | stderr WARNING at VSS bind | `holds a dataset the lance extension can't open` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1762-1773` |
 | Empty-store fallback | stderr WARNING at VSS bind | `No Lance embeddings table at` | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:1775-1780` |
-| Unreadable-source warnings | stderr WARNING during the scan | `NOT treated as deleted`, `NOT treating it as deleted` | `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:221`, `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:365` |
+| Unreadable-source warnings | stderr WARNING during the scan | `NOT treated as deleted`, `NOT treating it as deleted` | `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:218`, `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:362` |
 | Source-removal marking suppression | stderr WARNING | `not marking any session source-removed`, `keeping session` | `packages/atif-corpus/src/atif_corpus/application/materialize.py:1972`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1391` |
 | Watermark degradation | stderr WARNING | `treating corpus as unmaterialized` | `packages/atif-corpus/src/atif_corpus/application/materialize.py:392`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:395`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:413` |
 | Bedrock retry narration | stderr WARNING, one per backoff | `bedrock invoke retry` (LLM, both adapters), `Retrying` … `seconds as it raised` (embeddings) | `packages/atif-models/src/atif_models/infrastructure/bedrock_common.py:76-85`, `packages/atif-embed/src/atif_embed/infrastructure/cohere_bedrock.py:95-102` |
@@ -264,8 +264,8 @@ Cheapest first. Steps 1 through 6 are free and read-only; step 10 spends money.
   as gone; an unlistable directory disables source-removal marking for the whole
   pass, and the affected session ids are resolved from the watermark so their
   entries are retained.
-  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:153-165`,
-  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:205-225`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1965-1974`
+  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:150-162`,
+  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:202-222`, `packages/atif-corpus/src/atif_corpus/application/materialize.py:1965-1974`
 - **Lane-lock inheritance through fd 9:** the refresh lane's flock is held by
   an open descriptor, not by a pid, so a descendant that inherits it keeps the
   lane locked for as long as it lives: a lane that stops doing work while

@@ -355,7 +355,7 @@ modules that declare no `__all__` at all, so they're module-internal helpers:
   (`SourceDelta`).
 - `packages/atif-corpus/src/atif_corpus/infrastructure/atomic.py:37`
   (`COMPACT_SEPARATORS`),
-  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:89`
+  `packages/atif-corpus/src/atif_corpus/infrastructure/scanner.py:86`
   (`WATCHED_SIDE_FILE_GLOBS`), and
   `packages/atif-corpus/src/atif_corpus/infrastructure/source_archive.py:52`
   (`ARCHIVE_CODEC`) with `:123` (`read_manifest`).

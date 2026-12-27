@@ -234,7 +234,8 @@ def test_pinned_sqlite_main_file(
         directory, fd = confined_fds(source, tmp_path, stack)
         db = immutable_database(directory, source.name, fd, stack)
         private = Path(db.execute("PRAGMA database_list").fetchone()[2])
-        assert private.parent.stat().st_mode & 0o777 == 0o700
+        if os.name != "nt":
+            assert private.parent.stat().st_mode & 0o777 == 0o700
         assert private.samefile(source) is not cross_device
         assert db.execute("SELECT * FROM data").fetchall() == [(7,)]
         with pytest.raises(sqlite3.OperationalError, match="readonly"):
@@ -328,9 +329,15 @@ def test_wal_shared_reader_allows_immutable_snapshot_while_writer_lock_is_refuse
             sys.executable,
             "-c",
             (
-                "import fcntl, os, struct, sys; "
+                "import os, sys; "
                 "fd = os.open(sys.argv[1], os.O_RDWR); "
-                "fcntl.fcntl(fd, fcntl.F_SETLK, struct.pack('hhqqii', fcntl.F_WRLCK, os.SEEK_SET, 0x40000000, 1, 0, 0)); "
+                "os.lseek(fd, 0x40000000, os.SEEK_SET)\n"
+                "if os.name == 'nt':\n"
+                "    import msvcrt\n"
+                "    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)\n"
+                "else:\n"
+                "    import fcntl\n"
+                "    fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0, os.SEEK_CUR)\n"
                 "sys.stdout.write('locked\\n'); sys.stdout.flush(); "
                 "sys.stdin.readline()"
             ),
