@@ -49,7 +49,7 @@ table (`packages/atif-analytics/src/atif_analytics/domain/authorship.py`). The a
 - `packages/atif-analytics/src/atif_analytics/domain/transcript.py`: `render_session_text`
   renders the transcript a stage sends, each tool result as a one-line stub with the content's
   length, so what a tool returned stays on disk and never reaches Bedrock
-  (`packages/atif-analytics/src/atif_analytics/domain/transcript.py:335`).
+  (`packages/atif-analytics/src/atif_analytics/domain/transcript.py:339`).
   `ATIF_SQL_SESSION_TEXT_TOOL_RESULT_BODIES=true` puts the bodies back, each clipped at 50,000
   characters (`packages/atif-analytics/src/atif_analytics/infrastructure/settings.py:139`, `:135`).
 - `packages/atif-analytics/src/atif_analytics/domain/models.py`: the response schemas, from
@@ -101,10 +101,10 @@ it carries no layers contract (`pyproject.toml:590`).
   (`packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159`).
 - `packages/atif-duck/src/atif_duck/domain/examples.py`: `build_examples` derives one
   runnable query per catalog object from `ARG_EXEMPLARS` rather than hardcoding strings
-  (`packages/atif-duck/src/atif_duck/domain/examples.py:203`).
+  (`packages/atif-duck/src/atif_duck/domain/examples.py:204`).
 - `packages/atif-duck/src/atif_duck/domain/authorship.py`: the `step_author` rule table:
   prefix matches after stripping leading whitespace, first rule wins, twinned in atif-analytics
-  (`packages/atif-duck/src/atif_duck/domain/authorship.py:51`).
+  (`packages/atif-duck/src/atif_duck/domain/authorship.py:49`).
 - `packages/atif-duck/src/atif_duck/infrastructure/authorship.py`: the `step_author` macro
   and the `user_steps`, `human_turns`, and `session_outcomes` views, registered after the core macros
   and before the analytics surface

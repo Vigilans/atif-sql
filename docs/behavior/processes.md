@@ -204,7 +204,7 @@ turns, the main-chain user steps whose author is `human`.
    The rendered transcript carries each tool result as a size stub,
    `[tool_result <id> <ts>] (N chars omitted)`, unless
    `ATIF_SQL_SESSION_TEXT_TOOL_RESULT_BODIES` turns the bodies on:
-   `packages/atif-analytics/src/atif_analytics/domain/transcript.py:417-422`.
+   `packages/atif-analytics/src/atif_analytics/domain/transcript.py:421-426`.
 6. Dispatch each write chunk in budget-checked sub-batches of
    `BUDGET_CHECK_BATCH`, advancing the cursor by what was actually sent so a
    mid-chunk budget stop leaves the remainder unstamped rather than silently
@@ -469,7 +469,7 @@ Entry point: `scripts/atif-sql-refresh.sh:195`
 - examples: entry at `packages/atif-cli/src/atif_cli/app.py:3010`. Derives one
   runnable example per view and macro from the static catalog and filters by
   `--category` and `--requires`; an unknown value exits 64
-  (`packages/atif-duck/src/atif_duck/domain/examples.py:203`).
+  (`packages/atif-duck/src/atif_duck/domain/examples.py:204`).
 - schema: entry at `packages/atif-cli/src/atif_cli/app.py:3133`. Dumps the
   core and analytics view schemas and macro signatures, each with its
   `requires` value, from the static catalog with no DuckDB import and no

@@ -218,7 +218,7 @@ sequenceDiagram
    `:1097`). The renderer writes each tool result as a one-line stub with the content's length, so
    what a tool returned stays on disk and never reaches Bedrock;
    `ATIF_SQL_SESSION_TEXT_TOOL_RESULT_BODIES=true` puts the bodies back, each clipped at 50,000
-   characters (`packages/atif-analytics/src/atif_analytics/domain/transcript.py:335`).
+   characters (`packages/atif-analytics/src/atif_analytics/domain/transcript.py:339`).
 7. `build_structured_provider` picks the adapter by the resolved spec's family and imports only that
    adapter's module: `OpenAiBedrockProvider` for openai, the default, and `AnthropicBedrockProvider`
    for anthropic (`packages/atif-models/src/atif_models/infrastructure/providers.py:20`). Each

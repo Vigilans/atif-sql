@@ -201,7 +201,9 @@ def _author(con: duckdb.DuckDBPyConnection, source: str, message: str | None) ->
 def test_every_rule_fires_with_leading_whitespace(
     con: duckdb.DuckDBPyConnection, expected: str, prefix: str
 ) -> None:
-    assert _author(con, "user", f" \n\t{prefix} and then some text") == expected
+    text = f" \n\t{prefix} and then some text"
+    assert _author(con, "user", text) == ("harness" if expected == "queued_command" else expected)
+    assert con.execute("SELECT step_author('user', ?, true)", [text]).fetchone() == (expected,)
 
 
 @pytest.mark.parametrize(("_author_label", "prefix"), AUTHOR_PREFIX_RULES)

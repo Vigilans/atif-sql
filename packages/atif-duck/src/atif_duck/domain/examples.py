@@ -84,6 +84,7 @@ CATEGORY_VALUES: tuple[str, ...] = cast("tuple[str, ...]", get_args(Category))
 #: * ``content`` — a stored tool result's content, picked from the corpus
 #:   like ``sid``.
 ARG_EXEMPLARS: dict[str, str] = {
+    "is_sidechain := false": "false",
     "sid": "(SELECT session_id FROM sessions LIMIT 1)",
     "since_days": "30",
     "last_n_days": "30",

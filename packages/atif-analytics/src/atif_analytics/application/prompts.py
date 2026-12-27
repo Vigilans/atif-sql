@@ -666,10 +666,10 @@ _ROLE_LABELS = """\
   arguments, and [tool_result ...] lines are what the calls returned. A
   result can appear as only its size, such as "(5120 chars omitted)", with
   the returned content left out.
-- [stop_hook ...], [task_notification ...], [harness ...] and
+- [stop_hook ...], [task_notification ...], [queued_command ...], [harness ...] and
   [audit_prompt ...] lines are machine-written text the agent's harness
   delivered in the user role: a reviewer hook blocking the agent's stop, a
-  background task finishing, a retry or continuation nudge, a skill body, a
+  background task finishing, a coordinator follow-up, a retry or continuation nudge, a skill body, a
   command wrapper, screenshot metadata. Their bodies are clipped. They are
   NOT the user: nothing in them is the user's words, request, approval, or
   correction.

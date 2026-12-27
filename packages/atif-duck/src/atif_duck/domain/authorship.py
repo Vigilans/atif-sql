@@ -17,8 +17,7 @@ Prefixes only, so the SQL macro (``starts_with``) and the Python twin
 (``str.startswith``) cannot disagree on a regex dialect. An empty message is
 ``harness``: nothing a human typed. One rule sits outside the text: a step the
 converter flagged ``is_compact_summary`` is ``harness`` whatever it says
-(``user_steps.author`` and the Python twin both apply it; the bare
-``step_author`` macro sees only source and text).
+(``user_steps.author`` and the Python twin both apply it; the sidechain flag distinguishes coordinator mail).
 
 This table is the ONE definition. atif-analytics may not import atif-duck
 (independence contract), so ``atif_analytics.domain.authorship`` carries a
@@ -40,14 +39,13 @@ AUTHOR_VALUES: tuple[str, ...] = (
     "task_notification",
     "harness",
     "audit_prompt",
+    "queued_command",
 )
 
 #: Characters stripped from the left of a message before matching.
 AUTHOR_STRIP_CHARS: str = " \t\r\n"
 
-#: ``(author, prefix)``, first match wins. Every prefix was read off real
-#: Claude Code and Codex corpora in September 2026 as a most-common opening of
-#: user-role steps; the comment beside each says what writes it.
+#: ``(author, prefix)``, first match wins. Coordinator mail is actionable on a child chain; on the main chain it is harness context.
 AUTHOR_PREFIX_RULES: tuple[tuple[str, str], ...] = (
     # An automated review session: a hook that audits another agent's turn
     # opens a fresh session whose whole content is its prompt and a verdict.
@@ -74,8 +72,8 @@ AUTHOR_PREFIX_RULES: tuple[tuple[str, str], ...] = (
     ("harness", "<user-prompt-submit-hook>"),
     ("harness", "UserPromptSubmit operation blocked by hook"),
     ("harness", "<fork-boilerplate>"),
-    ("harness", "Another Claude session sent a message"),
-    ("harness", "The coordinator sent a message"),
+    ("queued_command", "Another Claude session sent a message"),
+    ("queued_command", "The coordinator sent a message"),
     # Claude Code's /goal: the notice that its Stop hook is armed, and the
     # periodic check-in that restates the goal while background work runs.
     ("harness", "A session-scoped Stop hook is now active"),
@@ -93,6 +91,13 @@ AUTHOR_PREFIX_RULES: tuple[tuple[str, str], ...] = (
     ("harness", "<bash-stderr>"),
     # Codex CLI context injections.
     ("harness", "<environment_context>"),
+    ("harness", "<permissions instructions>"),
+    ("harness", "<skills_instructions>"),
+    ("harness", "<recommended_plugins>"),
+    ("harness", "<app-context>"),
+    ("harness", "<codex_apps_client_time_context>"),
+    ("harness", "<in-app-browser-context>"),
+    ("harness", "<subagent_notification>"),
     ("harness", "<codex_internal_context"),
     ("harness", "<user_instructions>"),
     ("harness", "# AGENTS.md instructions"),
@@ -110,7 +115,7 @@ INTERRUPT_PREFIXES: tuple[str, ...] = ("[Request interrupted", "<turn_aborted>")
 #: tab, CR, LF); ``test_authorship.py`` pins the two against each other.
 _STRIP_CHARS_SQL = "chr(32) || chr(9) || chr(13) || chr(10)"
 
-#: The stripped message inside the ``step_author(src, msg)`` macro body.
+#: The stripped message inside the ``step_author(src, msg, is_sidechain := false)`` macro body.
 _MACRO_MSG_STRIPPED = f"ltrim(msg, {_STRIP_CHARS_SQL})"
 
 #: The stripped ``message`` column, for predicates over ``steps`` rows.
@@ -119,17 +124,18 @@ _COLUMN_MSG_STRIPPED = f"ltrim(message, {_STRIP_CHARS_SQL})"
 
 def _author_arms() -> SqlFragment:
     """One ``WHEN starts_with(...) THEN '<author>'`` arm per rule, in order."""
+    queued = "if(is_sidechain, 'queued_command', 'harness')"
     return SqlFragment(
         "\n".join(
             f"    WHEN starts_with({_MACRO_MSG_STRIPPED}, {sql_literal(prefix)}) "
-            f"THEN {sql_literal(author)}"
+            f"THEN {sql_literal(author) if author != 'queued_command' else queued}"
             for author, prefix in AUTHOR_PREFIX_RULES
         )
     )
 
 
 def _step_author_case() -> SqlFragment:
-    """The ``CASE`` expression behind the ``step_author(src, msg)`` macro.
+    """The ``CASE`` expression behind the ``step_author(src, msg, is_sidechain := false)`` macro.
 
     ``NULL`` for a step whose source is not ``user``; otherwise ``harness`` for
     an empty message, the first matching rule's author, and ``human`` when

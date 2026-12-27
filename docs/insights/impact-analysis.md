@@ -55,8 +55,8 @@ The catalogs (`VIEW_NAMES`, `MACRO_NAMES`, `ANALYTICS_VIEW_NAMES`,
 | Downstream | Type | Touch on change | Citation |
 | --- | --- | --- | --- |
 | `atif_duck.domain.examples`: derives every example from every catalog | direct import | yes | `packages/atif-duck/src/atif_duck/domain/examples.py:42-51` |
-| `DESCRIPTIONS`: one entry per object; `_description()` raises `KeyError` without it | direct import | yes | `packages/atif-duck/src/atif_duck/domain/catalog.py:597` and `packages/atif-duck/src/atif_duck/domain/examples.py:194-200` |
-| `ARG_EXEMPLARS`: needed only when a macro introduces a NEW parameter name; `_macro_sql()` raises `KeyError` without it | direct import | yes | `packages/atif-duck/src/atif_duck/domain/examples.py:86-105` and `packages/atif-duck/src/atif_duck/domain/examples.py:175-183` |
+| `DESCRIPTIONS`: one entry per object; `_description()` raises `KeyError` without it | direct import | yes | `packages/atif-duck/src/atif_duck/domain/catalog.py:597` and `packages/atif-duck/src/atif_duck/domain/examples.py:195-201` |
+| `ARG_EXEMPLARS`: needed only when a macro introduces a NEW parameter name; `_macro_sql()` raises `KeyError` without it | direct import | yes | `packages/atif-duck/src/atif_duck/domain/examples.py:86-106` and `packages/atif-duck/src/atif_duck/domain/examples.py:176-184` |
 | `TABLE_MACRO_NAMES`: membership required when the DDL says `AS TABLE`, or the derived SQL uses the wrong call shape | direct import | yes | `packages/atif-duck/src/atif_duck/domain/catalog.py:578` |
 | `atif_duck.infrastructure.registry`: owns the real DDL and imports `DEFAULT_PRICING` | direct import | yes | `packages/atif-duck/src/atif_duck/infrastructure/registry.py:87` |
 | `atif_duck.infrastructure.analytics`: `register_analytics` and `register_analytics_macros` own the DDL the analytics catalogs describe | indirect | yes | `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:159` and `packages/atif-duck/src/atif_duck/infrastructure/analytics.py:277` |
@@ -75,7 +75,7 @@ The catalogs (`VIEW_NAMES`, `MACRO_NAMES`, `ANALYTICS_VIEW_NAMES`,
 
 - **`EXCLUSIONS` is the only sanctioned way to add a catalog object without an example, and it is
   policed in both directions.** The dict is currently empty
-  (`packages/atif-duck/src/atif_duck/domain/examples.py:112`), and a stale key (or a key that still
+  (`packages/atif-duck/src/atif_duck/domain/examples.py:113`), and a stale key (or a key that still
   emits an example) fails `test_exclusions_reference_real_catalog_objects`
   (`packages/atif-duck/tests/test_examples.py:202`).
 - **`atif-sql schema` prints every catalog, each object tagged with its `requires` value.** It
@@ -384,8 +384,8 @@ it.
 - **The `# noqa: S608` sites**: `S608` is enforced, and each suppression carries its
   static-catalog reason inline; some of them are in the examples generator, where the interpolated
   name comes from the catalog rather than from user input
-  (`packages/atif-duck/src/atif_duck/domain/examples.py:169`,
-  `packages/atif-duck/src/atif_duck/domain/examples.py:186`, `pyproject.toml:219-222`).
+  (`packages/atif-duck/src/atif_duck/domain/examples.py:170`,
+  `packages/atif-duck/src/atif_duck/domain/examples.py:187`, `pyproject.toml:219-222`).
 - **Watermark and quiescence** (`packages/atif-corpus/src/atif_corpus/domain/watermark.py:57`): the
   freshness rule that decides what `materialize` re-converts, surfaced to `status` through the
   producer's public `read_watermark` (`packages/atif-cli/src/atif_cli/app.py:1383`) rather than a

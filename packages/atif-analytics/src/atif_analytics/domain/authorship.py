@@ -21,14 +21,14 @@ Matching is a prefix test over the message with leading whitespace
 stripped; first rule wins; an empty message is ``harness``. A step flagged
 ``is_compact_summary`` is ``harness`` whatever its text; the corpus reader
 applies that when it projects a step (mirroring atif-duck's
-``user_steps.author``), so :func:`step_author` itself sees only source and
-text, like the SQL macro.
+``user_steps.author``), and each passes the sidechain flag for coordinator mail.
 
 Pure domain module: stdlib only.
 """
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
@@ -40,14 +40,13 @@ AUTHOR_VALUES: tuple[str, ...] = (
     "task_notification",
     "harness",
     "audit_prompt",
+    "queued_command",
 )
 
 #: Characters stripped from the left of a message before matching.
 AUTHOR_STRIP_CHARS: str = " \t\r\n"
 
-#: ``(author, prefix)``, first match wins. Every prefix was read off real
-#: Claude Code and Codex corpora in September 2026 as a most-common opening of
-#: user-role steps; the comment beside each says what writes it.
+#: ``(author, prefix)``, first match wins. Coordinator mail is actionable on a child chain; on the main chain it is harness context.
 AUTHOR_PREFIX_RULES: tuple[tuple[str, str], ...] = (
     # An automated review session: a hook that audits another agent's turn
     # opens a fresh session whose whole content is its prompt and a verdict.
@@ -74,8 +73,8 @@ AUTHOR_PREFIX_RULES: tuple[tuple[str, str], ...] = (
     ("harness", "<user-prompt-submit-hook>"),
     ("harness", "UserPromptSubmit operation blocked by hook"),
     ("harness", "<fork-boilerplate>"),
-    ("harness", "Another Claude session sent a message"),
-    ("harness", "The coordinator sent a message"),
+    ("queued_command", "Another Claude session sent a message"),
+    ("queued_command", "The coordinator sent a message"),
     # Claude Code's /goal: the notice that its Stop hook is armed, and the
     # periodic check-in that restates the goal while background work runs.
     ("harness", "A session-scoped Stop hook is now active"),
@@ -93,6 +92,13 @@ AUTHOR_PREFIX_RULES: tuple[tuple[str, str], ...] = (
     ("harness", "<bash-stderr>"),
     # Codex CLI context injections.
     ("harness", "<environment_context>"),
+    ("harness", "<permissions instructions>"),
+    ("harness", "<skills_instructions>"),
+    ("harness", "<recommended_plugins>"),
+    ("harness", "<app-context>"),
+    ("harness", "<codex_apps_client_time_context>"),
+    ("harness", "<in-app-browser-context>"),
+    ("harness", "<subagent_notification>"),
     ("harness", "<codex_internal_context"),
     ("harness", "<user_instructions>"),
     ("harness", "# AGENTS.md instructions"),
@@ -109,11 +115,25 @@ INTERRUPT_PREFIXES: tuple[str, ...] = ("[Request interrupted", "<turn_aborted>")
 SessionKind = Literal["interactive", "one_shot_job", "turn_audit"]
 
 
-def step_author(source: str, message: str | None) -> str | None:
+# Paired context can share a message with the human prompt. Keep surrounding text.
+_CONTEXT = re.compile(
+    r"<(environment_context|system-reminder|codex_internal_context|permissions instructions|"
+    r"skills_instructions|recommended_plugins|app-context|codex_apps_client_time_context|"
+    r"in-app-browser-context|subagent_notification)(?:\s[^>]*)?>.*?</\1>",
+    re.DOTALL,
+)
+
+
+def strip_injected_context(text: str) -> str:
+    """Remove complete injected blocks, leaving unclosed tags available to the prefix rules."""
+    return _CONTEXT.sub("", text).strip()
+
+
+def step_author(source: str, message: str | None, *, is_sidechain: bool = False) -> str | None:
     """The author label for one step; ``None`` when ``source`` is not ``user``.
 
     ``source`` is the ATIF ``Step.source`` (``user`` / ``agent`` /
-    ``system``). Mirrors atif-duck's ``step_author(src, msg)`` macro.
+    ``system``). Mirrors atif-duck's ``step_author(src, msg, is_sidechain := false)`` macro.
     """
     if source != "user":
         return None
@@ -122,7 +142,7 @@ def step_author(source: str, message: str | None) -> str | None:
         return "harness"
     for author, prefix in AUTHOR_PREFIX_RULES:
         if text.startswith(prefix):
-            return author
+            return "harness" if author == "queued_command" and not is_sidechain else author
     return "human"
 
 
@@ -167,4 +187,5 @@ __all__ = [
     "kind_of",
     "session_kind",
     "step_author",
+    "strip_injected_context",
 ]

@@ -5,7 +5,7 @@
 Every object here reads only the core ``steps`` view, so it registers on
 every corpus, before any analytics pipeline has run (``requires: core``):
 
-* ``step_author(src, msg)`` — scalar macro: who wrote a step
+* ``step_author(src, msg, is_sidechain := false)`` — scalar macro: who wrote a step
   (:mod:`atif_duck.domain.authorship` holds the rule table).
 * ``user_steps`` — every user-role step with its ``author``.
 * ``human_turns`` — main-chain user steps a human wrote. The analytics rate
@@ -44,7 +44,9 @@ def register_authorship(con: duckdb.DuckDBPyConnection) -> None:
         If any DDL fails (register-or-fail-loud).
     """
     try:
-        con.execute(f"CREATE OR REPLACE MACRO step_author(src, msg) AS ({STEP_AUTHOR_CASE_SQL});")
+        con.execute(
+            f"CREATE OR REPLACE MACRO step_author(src, msg, is_sidechain := false) AS ({STEP_AUTHOR_CASE_SQL});"
+        )
 
         # Every user-role step, sidechain included (flagged), with its author.
         # A compaction summary is harness whatever its text: the flag is the
@@ -61,7 +63,7 @@ def register_authorship(con: duckdb.DuckDBPyConnection) -> None:
                    is_sidechain,
                    is_compact_summary,
                    CASE WHEN is_compact_summary THEN 'harness'
-                        ELSE step_author(source, message) END  AS author,
+                        ELSE step_author(source, message, is_sidechain) END AS author,
                    message
               FROM steps
              WHERE source = 'user';

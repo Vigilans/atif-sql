@@ -206,9 +206,9 @@ MACRO_SIGNATURES: dict[str, tuple[str, ...]] = {
   fails on a missing entry AND on a stale entry keyed to an object that no longer exists, so the
   dict is a bijection with the union of the name catalogs.
 - **Every macro parameter name has an `ARG_EXEMPLARS` literal**, or example generation raises
-  rather than emitting a broken query: `packages/atif-duck/src/atif_duck/domain/examples.py:177-183` fails loud, and
+  rather than emitting a broken query: `packages/atif-duck/src/atif_duck/domain/examples.py:178-184` fails loud, and
   `packages/atif-duck/tests/test_examples.py:220` pre-empts it.
-- **`TABLE_MACRO_NAMES` decides the SQL call shape.** `packages/atif-duck/src/atif_duck/domain/examples.py:184-187` emits
+- **`TABLE_MACRO_NAMES` decides the SQL call shape.** `packages/atif-duck/src/atif_duck/domain/examples.py:185-188` emits
   `SELECT * FROM name(args)` for a member and `SELECT name(args)` otherwise, so a macro whose DDL
   gains or loses `AS TABLE` breaks every derived example, pinned by the regex test at
   `packages/atif-duck/tests/test_examples.py:229`.
@@ -927,12 +927,12 @@ rather than skipping a file that no longer contains the current version; the gua
   than a column because reading it must not require the table.
 - **The user-step authorship rule table**: `AUTHOR_VALUES`, `AUTHOR_STRIP_CHARS`,
   `AUTHOR_PREFIX_RULES`, and `INTERRUPT_PREFIXES` at
-  `packages/atif-duck/src/atif_duck/domain/authorship.py:37-108`, which the `step_author` macro and
+  `packages/atif-duck/src/atif_duck/domain/authorship.py:36-111`, which the `step_author` macro and
   the `user_steps`, `human_turns`, and `session_outcomes` views compile from. atif-analytics can't
-  import atif-duck, so `packages/atif-analytics/src/atif_analytics/domain/authorship.py:37-108`
+  import atif-duck, so `packages/atif-analytics/src/atif_analytics/domain/authorship.py:37-112`
   carries a twin that its pipelines and transcript renderer read. The twin is pinned as source
   text by `packages/atif-duck/tests/test_authorship_twin_pin.py:64`, and
-  `packages/atif-cli/tests/test_authorship_parity.py:53` runs the SQL and the Python over the same
+  `packages/atif-cli/tests/test_authorship_parity.py:56` runs the SQL and the Python over the same
   steps.
 - **The analytics parquet layout**: the artifact names at
   `packages/atif-analytics/src/atif_analytics/domain/layout.py:25-52`, of which atif-duck pins the

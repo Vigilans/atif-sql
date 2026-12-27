@@ -529,3 +529,18 @@ def test_an_ordinary_result_is_never_looked_up() -> None:
     assert excerpt_results(step, head_chars=20, failed_tail_chars=10, load=load).tool_results == [
         ("c1", "plain output")
     ]
+
+
+def test_child_follow_up_is_a_new_parent_message() -> None:
+    follow_up = "Another Claude session sent a message: " + "a" * 2_000
+    stream = split_streams(
+        [
+            _side("initial", "a", role="user"),
+            _side("working", "a"),
+            _side(follow_up, "a", role="user"),
+            _side("answer", "a"),
+        ]
+    )["a"]
+    assert stream[2].author == "queued_command"
+    assert follow_up in render_window(stream, total_max_chars=100_000)
+    assert plan_windows(stream, max_chars=100_000, min_chars=0)[0].boundary == "parent_message"

@@ -109,7 +109,7 @@ entry.
 
 | Symbol | Path | Last modified |
 | --- | --- | --- |
-| `is_interrupt` | `packages/atif-analytics/src/atif_analytics/domain/authorship.py:131` | 2026-09-27 |
+| `is_interrupt` | `packages/atif-analytics/src/atif_analytics/domain/authorship.py:151` | 2026-09-27 |
 | `codex_edge_ids` | `packages/atif-converter/src/atif_converter/domain/codex_edges.py:207` | 2026-09-11 |
 | `CODEX_CONVERTIBLE_RECORD_TYPES` | `packages/atif-converter/src/atif_converter/domain/codex_fidelity.py:62` | 2026-09-11 |
 | `is_claude_session_event` | `packages/atif-converter/src/atif_converter/domain/session_events.py:206` | 2026-09-27 |
@@ -127,7 +127,7 @@ intra-module use site is named after the table.
 
 | Symbol | Path | Last modified |
 | --- | --- | --- |
-| `session_kind` | `packages/atif-analytics/src/atif_analytics/domain/authorship.py:136` | 2026-09-27 |
+| `session_kind` | `packages/atif-analytics/src/atif_analytics/domain/authorship.py:156` | 2026-09-27 |
 | `CHARS_PER_TOKEN` | `packages/atif-analytics/src/atif_analytics/domain/costs.py:25` | 2026-10-12 |
 | `CLASSIFICATIONS_DIRNAME` | `packages/atif-analytics/src/atif_analytics/domain/layout.py:25` | 2026-08-28 |
 | `CONFLICTS_DIRNAME` | `packages/atif-analytics/src/atif_analytics/domain/layout.py:26` | 2026-08-28 |
@@ -215,7 +215,7 @@ more than once, the citation carries the first site and the remaining line
 numbers follow it as plain numbers.
 
 - `session_kind` is called at
-  `packages/atif-analytics/src/atif_analytics/domain/authorship.py:159`. The
+  `packages/atif-analytics/src/atif_analytics/domain/authorship.py:179`. The
   other `session_kind` matches are a function of the same name in
   `transcript.py` and a reader method.
 - `CHARS_PER_TOKEN` is the default `chars_per_token` argument of `tokens_for_chars` at
@@ -275,8 +275,8 @@ numbers follow it as plain numbers.
   and of `compress_in_place` on line 121, and is constructed at `:118` and
   again on line 152.
 - `Requires` feeds `get_args` at
-  `packages/atif-duck/src/atif_duck/domain/examples.py:64` and annotates `:136`;
-  `Category` feeds `get_args` at `:65` and annotates `:137`.
+  `packages/atif-duck/src/atif_duck/domain/examples.py:64` and annotates `:137`;
+  `Category` feeds `get_args` at `:65` and annotates `:138`.
 - In `packages/atif-duck/src/atif_duck/domain/lake.py`, `IDENTITY_COLUMNS`
   leads a table's column list at `:176` and `COLLISION_PREFIX` renames a
   colliding column at `:188`; `LAKE_INFO_COLUMNS` and `CORPORA_COLUMNS` render

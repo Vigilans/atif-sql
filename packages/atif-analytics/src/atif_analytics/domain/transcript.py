@@ -183,7 +183,11 @@ class StepEvent:
     def __post_init__(self) -> None:
         """Derive ``author`` for a user step the caller did not label."""
         if self.author is None and self.role == "user":
-            self.author = "harness" if self.is_compact_summary else step_author("user", self.text)
+            self.author = (
+                "harness"
+                if self.is_compact_summary
+                else step_author("user", self.text, is_sidechain=self.is_sidechain)
+            )
 
 
 #: The prefix that makes a blob path relative to a session directory.

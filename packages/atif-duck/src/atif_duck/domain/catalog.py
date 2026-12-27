@@ -366,7 +366,7 @@ MACRO_SIGNATURES: dict[str, tuple[str, ...]] = {
     "semantic_search": ("query_vec", "k"),
     "skill_rank": ("last_n_days",),
     "skill_source_mix": ("last_n_days",),
-    "step_author": ("src", "msg"),
+    "step_author": ("src", "msg", "is_sidechain := false"),
 }
 
 # ---------------------------------------------------------------------------
@@ -696,7 +696,7 @@ DESCRIPTIONS: dict[str, str] = {
     "skill_source_mix": "Per skill: tool vs slash-command invocation counts (non-builtin).",
     "step_author": (
         "Who wrote a step: NULL for non-user sources, else human, stop_hook, "
-        "task_notification, harness, or audit_prompt (prefix rules)."
+        "task_notification, harness, audit_prompt, or queued_command for child follow-ups."
     ),
     # -- analytics views ----------------------------------------------------
     "session_classifications": (

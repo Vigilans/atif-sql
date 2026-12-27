@@ -75,7 +75,7 @@ Derives the full example inventory from the static catalogs in a fixed order (co
 view, analytics views, then core macros, the VSS macro, analytics macros), so the CLI listing and the
 JSON array are deterministic across runs.
 
-`packages/atif-duck/src/atif_duck/domain/examples.py:203-264`
+`packages/atif-duck/src/atif_duck/domain/examples.py:204-265`
 
 ### build_plan
 

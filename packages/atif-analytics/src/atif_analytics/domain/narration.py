@@ -345,7 +345,7 @@ def narration_source(step: StepEvent) -> str | None:
 
     ``None`` for a step that isn't in the user role. For one that is: its
     ``author`` (``human``, ``stop_hook``, ``task_notification``, ``harness``,
-    ``audit_prompt``, or :data:`PARENT_AUTHOR` in a subagent's stream),
+    ``audit_prompt``, ``queued_command`` or :data:`PARENT_AUTHOR` in a subagent's stream),
     except that a goal check-in is :data:`GOAL_CHECKIN` and a message queued
     by another agent or session is :data:`QUEUED_COMMAND`, whichever author
     the rules filed them under.
@@ -705,7 +705,7 @@ def _mark_before(step: StepEvent, previous: StepEvent) -> BoundaryKind | None:
         (step.is_compact_summary, "compaction"),
         (launches_subagent(step), "subagent_start"),
         (launches_subagent(previous) or step.author == _TASK_NOTIFICATION, "subagent_end"),
-        (step.author == PARENT_AUTHOR, "parent_message"),
+        (step.author in (PARENT_AUTHOR, QUEUED_COMMAND), "parent_message"),
     )
     return next((kind for holds, kind in marks if holds), None)
 
@@ -833,7 +833,7 @@ def render_window(
         tool_result_max_chars=tool_result_max_chars,
         tool_result_bodies=tool_result_bodies,
         tool_input_max_chars=tool_input_max_chars,
-        full_text_authors=frozenset({PARENT_AUTHOR}),
+        full_text_authors=frozenset({PARENT_AUTHOR, QUEUED_COMMAND}),
         human_label=HUMAN_LABEL,
         non_human_max_chars=machine_text_max_chars,
         clips=NARRATE_CLIPS,
