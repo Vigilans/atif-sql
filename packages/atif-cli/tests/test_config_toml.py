@@ -80,6 +80,7 @@ def test_all_corpora_setting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
 def test_agent_roots_from_toml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "native"))
     monkeypatch.setenv("XDG_CONFIG_HOME", "")
