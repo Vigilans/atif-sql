@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -13,6 +12,7 @@ from loguru import logger
 
 from atif_duck.domain.lake import LAKE_ALIAS
 from atif_duck.domain.sql_literal import SqlFragment, sql_literal
+from atif_platform.locks import lock_exclusive
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -159,7 +159,7 @@ def sync_fts(
             install_lance_extension(con)
         namespace.mkdir(parents=True, exist_ok=True)
         with (namespace / ".lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            lock_exclusive(lock.fileno())
             prior = _ready_snapshot(ready) if (namespace / "steps.lance").is_dir() else None
             update = pointer or _materialized_update(root, prior)
             if pointer and prior != pointer.previous:
