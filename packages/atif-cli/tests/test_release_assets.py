@@ -14,6 +14,7 @@ import base64
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -334,9 +335,19 @@ def _run_workflow(
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
-    gh.write_text(f"#!{sys.executable}\n{FAKE_GH}", encoding="utf-8")
+    gh.write_text(f"#!/usr/bin/env python3\n{FAKE_GH}", encoding="utf-8", newline="\n")
     gh.chmod(0o755)
-    (bin_dir / "python3").symlink_to(sys.executable)
+    python = bin_dir / "python3"
+    bash = "bash"
+    if os.name == "nt":
+        # Use Git Bash for the workflow and the same Windows Python as the test.
+        git = shutil.which("git")
+        assert git
+        bash = str(Path(git).parents[1] / "bin/bash.exe")
+        interpreter = shlex.quote(Path(sys.executable).as_posix())
+        python.write_text(f'#!/bin/sh\nexec {interpreter} "$@"\n', encoding="utf-8", newline="\n")
+    else:
+        python.symlink_to(sys.executable)
     shutil.copyfile(SCRIPT, tmp_path / "verify_release_assets.py")
     environment = {
         **os.environ,
@@ -350,8 +361,8 @@ def _run_workflow(
         "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
     }
     return subprocess.run(  # noqa: S603 - fixed bash executes the local workflow with a fake gh
-        [  # noqa: S607 - bash is the repository's shell
-            "bash",
+        [
+            bash,
             "-c",
             run_block or _workflow_run_block("Upload the assets to the release"),
         ],

@@ -150,9 +150,9 @@ def _ignored(root: Path, found: set[Path]) -> set[Path]:
     if git is None or not found:
         return set()
     ignored = subprocess.run(  # noqa: S603 - git with fixed flags, our own paths on stdin
-        [git, "check-ignore", "--stdin"],
+        [git, "check-ignore", "--stdin", "-z"],
         cwd=root,
-        input="\n".join(os.path.relpath(p, root) for p in sorted(found)),
+        input="\0".join(p.relative_to(root).as_posix() for p in sorted(found)) + "\0",
         capture_output=True,
         text=True,
         check=False,
@@ -160,7 +160,7 @@ def _ignored(root: Path, found: set[Path]) -> set[Path]:
     # 0: some ignored, 1: none ignored; anything else (not a repository) keeps them all.
     if ignored.returncode not in (0, 1):
         return set()
-    return {(root / line).resolve() for line in ignored.stdout.splitlines() if line}
+    return {(root / line).resolve() for line in ignored.stdout.split("\0") if line}
 
 
 def _baseline_problem(name: str, doc: object) -> str:
@@ -361,7 +361,9 @@ def main(argv: Sequence[str]) -> int:  # noqa: PLR0911 - one exit per property t
         for alert in alerts[key]:
             if alert.get("Severity") == "error":
                 line, col = alert.get("Line"), (alert.get("Span") or [0])[0]
-                errors.append(f"{key}:{line}:{col}: {alert.get('Check')}: {alert.get('Message')}")
+                errors.append(
+                    f"{Path(key).as_posix()}:{line}:{col}: {alert.get('Check')}: {alert.get('Message')}"
+                )
     counts = warning_counts(alerts)
     warnings = sum(counts.values())
     sys.stdout.writelines(f"{err}\n" for err in errors)

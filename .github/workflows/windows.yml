@@ -26,10 +26,15 @@ jobs:
           GIT_CONFIG_VALUE_1: "false"
       - run: python -m pip install uv==0.13.1
       - run: uv sync --locked --all-packages --python 3.13
-      - run: uv run --locked ty check --python-platform win32 packages/atif-platform
+      - run: uv run --locked ty check --python-platform win32
+      - run: uv run --locked pytest --collect-only -qq
       - run: >
           uv run --locked pytest -q
           packages/atif-platform/tests
+          packages/atif-analytics/tests
+          packages/atif-converter/tests/test_extra_jsonl.py
+          packages/atif-converter/tests/test_source_archive.py
+          packages/atif-converter/tests/test_converter_schema_version.py
           packages/atif-converter/tests/test_sqlite_conversion.py
           packages/atif-converter/tests/test_codex_threads.py
           packages/atif-converter/tests/test_codex_protocol.py
@@ -43,6 +48,15 @@ jobs:
           packages/atif-cli/tests/test_config_toml.py
           packages/atif-cli/tests/test_corpus_slim_cli.py
           packages/atif-duck/tests/test_lake.py
+          packages/atif-duck/tests/test_columnar.py
+          packages/atif-duck/tests/test_compressed_layout.py
+          packages/atif-duck/tests/test_dereference.py
+          packages/atif-duck/tests/test_index_lake.py
+          packages/atif-duck/tests/test_sql_text_boundaries.py
+          packages/atif-embed/tests/test_corpus_text_rows_paths.py
+          packages/atif-cli/tests/test_app.py::TestQueryRefusesRoot
+          packages/atif-cli/tests/test_app.py::TestQuerySpillDirectory
+          packages/atif-cli/tests/test_analyze_lake.py::TestALakeRebuiltMidRun
           packages/atif-cli/tests/test_distribution.py
           packages/atif-cli/tests/test_codex_cli.py
           packages/atif-cli/tests/test_index.py

@@ -34,7 +34,9 @@ that.
 
 ### Native Windows
 
-Use a checkout with Git symlinks enabled for the member licenses. Run `uv sync --locked --all-packages --python 3.13` and the storage suite in `.github/workflows/windows.yml`. It exercises local files on NTFS, including directory junctions, SQLite byte locks, and publication while DuckDB readers hold a snapshot. On a new machine, the first run needs access to the DuckDB extension repository for DuckLake and Lance. The scheduled refresh script uses a POSIX shell and cron.
+Use a checkout with Git symlinks enabled for the member licenses. Run `uv sync --locked --all-packages --python 3.13` and the native suite in `.github/workflows/windows.yml`. It covers NTFS directory junctions, SQLite byte locks, catalog swaps with open readers, and time zone conversion in analytics. The first run needs access to the DuckDB extension repository for DuckLake and Lance.
+
+For the full `uv run --locked pytest` suite, put the Vale version from `mise.toml` and the `bin` and `usr/bin` directories of Git for Windows on `PATH`. The release tests use Git Bash, and the scripted Codex scenarios use `cat`. The scheduled refresh script uses a POSIX shell and cron.
 
 ## Definition of done: `mise run check`
 
