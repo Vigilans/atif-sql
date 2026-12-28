@@ -12,6 +12,7 @@ is planted in the fake.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -177,7 +178,7 @@ class TestRecording:
             for block in blocks
             if block["type"] == "tool_use" and block["name"] == "Read"
         }
-        assert read == {str(project / "notes.txt"), str(project / "missing.txt")}
+        assert read == {(project / "notes.txt").as_posix(), (project / "missing.txt").as_posix()}
 
     def test_a_second_recording_starts_from_an_empty_tree(self, tmp_path: Path) -> None:
         options = _options(tmp_path)
@@ -220,7 +221,10 @@ class TestRecording:
             "The first word is in the file, so the file has to be read first.",
         )
         (call,) = thinking.calls
-        assert (call.name, call.arguments) == ("Read", {"file_path": f"{project}/notes.txt"})
+        assert (call.name, call.arguments) == (
+            "Read",
+            {"file_path": f"{project.as_posix()}/notes.txt"},
+        )
         assert (call.result_holds, call.result_is_error) == ("first line", False)
         assert [call.result_is_error for call in by_name["failing-tool"].calls] == [True, True]
         # Two answers become agent steps, each with the stand-in's usage: prompt tokens count
@@ -287,8 +291,10 @@ class TestIsolation:
         base = environment["ANTHROPIC_BASE_URL"]
         assert base.startswith("http://127.0.0.1:")
         for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
-            assert environment[name] == base, name
-        assert environment["NO_PROXY"] == environment["no_proxy"] == "127.0.0.1,localhost"
+            assert environment[name.upper() if os.name == "nt" else name] == base, name
+        assert environment["NO_PROXY"] == "127.0.0.1,localhost"
+        if os.name != "nt":
+            assert environment["no_proxy"] == environment["NO_PROXY"]
         for switch in (
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
             "DISABLE_AUTOUPDATER",
@@ -367,7 +373,7 @@ class TestNotRun:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         options = _options(tmp_path, claude_bin=None)
-        monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:/usr/bin:/bin")
+        monkeypatch.setenv("PATH", str(tmp_path / "bin"))
         assert len(_set(live_claude.SOURCE.collect(options)).sessions) == len(_SCENARIOS)
 
     def test_another_version_than_the_one_asked_for_names_both(self, tmp_path: Path) -> None:

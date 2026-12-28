@@ -23,7 +23,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import stat
 import sys
 import time
 import urllib.error
@@ -60,6 +59,8 @@ _TOOLS = [{"name": name, "input_schema": {"type": "object"}} for name in ("Read"
 
 def write_fake_claude(directory: Path, *, mode: str = "ok", version: str = "2.1.337") -> Path:
     """Write an executable named ``claude`` into ``directory`` that runs this module's ``main``."""
+    from conformance_helpers import executable_script
+
     assert mode in MODES, mode
     directory.mkdir(parents=True, exist_ok=True)
     executable = directory / "claude"
@@ -71,8 +72,7 @@ def write_fake_claude(directory: Path, *, mode: str = "ok", version: str = "2.1.
         f"raise SystemExit(main(sys.argv[1:], mode={mode!r}, version={version!r}))\n",
         encoding="utf-8",
     )
-    executable.chmod(executable.stat().st_mode | stat.S_IXUSR)
-    return executable
+    return executable_script(executable)
 
 
 def _option(arguments: list[str], name: str) -> str | None:

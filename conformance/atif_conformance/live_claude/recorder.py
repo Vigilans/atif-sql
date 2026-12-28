@@ -37,12 +37,10 @@ source turns it into a ``not-run`` row.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 import uuid
 from dataclasses import dataclass
@@ -50,6 +48,7 @@ from typing import TYPE_CHECKING, Any, Final, cast
 
 from atif_conformance.live_claude.standin import USAGE, Kind, StandIn
 from atif_conformance.model import FixHere
+from atif_conformance.process import stop_cli
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -181,7 +180,7 @@ class Recording:
 def isolated_environment(tree: Tree) -> dict[str, str]:
     """An environment that holds nothing of the developer's but ``PATH`` and the locale."""
     home = tree.home
-    return {
+    environment = {
         "PATH": os.environ.get("PATH", os.defpath),
         "LANG": os.environ.get("LANG", "C.UTF-8"),
         "TERM": "dumb",
@@ -193,6 +192,10 @@ def isolated_environment(tree: Tree) -> dict[str, str]:
         "TMPDIR": str(tree.tmp),
         "CLAUDE_CONFIG_DIR": str(tree.config),
     }
+    if os.name == "nt":
+        environment["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+        environment["USERPROFILE"] = str(home)
+    return environment
 
 
 def standin_environment(tree: Tree, url: str) -> dict[str, str]:
@@ -331,8 +334,7 @@ def run_prompt(
         try:
             returncode = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired as exc:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
+            stop_cli(process)
             process.wait()
             message = (
                 f"{label}: `{command[0]}` did not finish within {timeout:g} seconds; "

@@ -43,7 +43,6 @@ import json
 import os
 import re
 import shutil
-import signal
 import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
@@ -56,6 +55,7 @@ from atif_conformance.live_codex.standin import (
     UNSCRIPTED,
     StandIn,
 )
+from atif_conformance.process import stop_cli
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -179,6 +179,9 @@ def base_environment(root: Path, environ: Mapping[str, str]) -> dict[str, str]:
         "CODEX_HOME": str(tree.codex_home),
         "NO_COLOR": "1",
     }
+    if os.name == "nt":
+        environment["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+        environment["USERPROFILE"] = str(tree.home)
     environment.update({name: environ[name] for name in _PASSED_THROUGH if name in environ})
     return environment
 
@@ -268,15 +271,14 @@ def _run(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         start_new_session=True,
     )
     try:
         stdout, stderr = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            process.kill()
+        stop_cli(process)
         try:
             stdout, stderr = process.communicate(timeout=_DRAIN_TIMEOUT)
         except subprocess.TimeoutExpired:

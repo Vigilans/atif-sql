@@ -6,12 +6,24 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 from typing import Any
 
 from atif_conformance.allowlist import HARNESS_KEYS
 from atif_conformance.model import Options
 from atif_conformance.registry import leg_names, source_names
+
+
+def executable_script(path: Path) -> Path:
+    """Give a Python test double a launcher the host can run and find on PATH."""
+    if sys.platform == "win32":
+        launcher = path.with_suffix(".cmd")
+        launcher.write_text(f'@"{sys.executable}" "%~dp0{path.name}" %*\n', encoding="utf-8")
+        return launcher
+    path.chmod(0o755)
+    return path
+
 
 #: Repository root: ``conformance/tests/`` is two levels below it.
 REPO_ROOT = Path(__file__).resolve().parents[2]

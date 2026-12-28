@@ -143,9 +143,12 @@ class TestParsing:
     def test_project_placeholders_are_replaced_everywhere_a_string_is(self, tmp_path: Path) -> None:
         scenario = parse_scenario(json.dumps(_document()), "sample.json")
         placed = scenario.in_project(tmp_path)
-        assert placed.prompts == (f"sample marker: read {tmp_path}/notes.txt",)
-        assert placed.files == (("notes.txt", f"at {tmp_path}\n"),)
-        assert _blocks(placed)[0]["input"] == {"file_path": f"{tmp_path}/notes.txt", "limit": 5}
+        assert placed.prompts == (f"sample marker: read {tmp_path.as_posix()}/notes.txt",)
+        assert placed.files == (("notes.txt", f"at {tmp_path.as_posix()}\n"),)
+        assert _blocks(placed)[0]["input"] == {
+            "file_path": f"{tmp_path.as_posix()}/notes.txt",
+            "limit": 5,
+        }
         assert _blocks(scenario)[0]["input"]["file_path"] == "{project}/notes.txt"
         assert (placed.name, placed.file, placed.allowed_tools) == ("sample", "sample.json", ())
 

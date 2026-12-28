@@ -1994,6 +1994,10 @@ def test_a_command_is_run_without_the_token_and_reports_a_timeout_and_a_missing_
 
 def _gone(pid: int) -> bool:
     """True once process ``pid`` has ended, reaped or not."""
+    if os.name == "nt":
+        from atif_platform.locks import pid_alive
+
+        return not pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -2007,6 +2011,7 @@ def _gone(pid: int) -> bool:
     return state == "Z"
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="checks the Linux /proc state probe")
 @pytest.mark.parametrize("reaped", [FileNotFoundError, ProcessLookupError])
 def test_a_process_reaped_while_its_state_is_read_counts_as_gone(
     monkeypatch: pytest.MonkeyPatch, reaped: type[OSError]

@@ -1590,8 +1590,18 @@ def execute(argv: Sequence[str], timeout: float) -> tuple[int, str]:
         try:
             printed, _ = process.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
+            if os.name == "nt":
+                if process.poll() is None:
+                    taskkill = Path(os.environ["SYSTEMROOT"]) / "System32/taskkill.exe"
+                    subprocess.run(  # noqa: S603 - system utility, known child pid
+                        [str(taskkill), "/PID", str(process.pid), "/T", "/F"],
+                        capture_output=True,
+                        check=False,
+                    )
+                    process.kill()
+            else:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             sys.stderr.write(f"conformance watch: {argv[0]} did not finish in {timeout:.0f} s\n")
             return EXIT_TIMED_OUT, ""

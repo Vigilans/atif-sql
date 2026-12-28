@@ -164,7 +164,7 @@ class Scenario:
 
         def resolved(value: Any) -> Any:
             if isinstance(value, str):
-                return value.replace(PROJECT_PLACEHOLDER, str(project))
+                return value.replace(PROJECT_PLACEHOLDER, project.as_posix())
             if isinstance(value, dict):
                 mapping = cast("dict[str, Any]", value)
                 return {key: resolved(item) for key, item in mapping.items()}

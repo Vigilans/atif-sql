@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conformance_helpers import make_options
+from conformance_helpers import executable_script, make_options
 
 from atif_conformance.live_codex.recorder import MODEL
 from atif_conformance.live_codex.scenarios import ModelResponse, Output, load_scenarios
@@ -231,8 +231,7 @@ def _fake_codex(directory: Path, mode: str = "ok", version: str = _VERSION) -> s
         _FAKE_CODEX.format(python=sys.executable, version=version, mode=mode),
         encoding="utf-8",
     )
-    binary.chmod(0o755)
-    return str(binary)
+    return str(executable_script(binary))
 
 
 _TEXT_SCENARIO: dict[str, Any] = {
@@ -325,7 +324,7 @@ def test_the_binary_is_found_on_the_path_when_none_is_named(tmp_path: Path) -> N
         live_codex.collect(
             make_options(tmp_path / "work"),
             scenario_dir=_scenario_dir(tmp_path),
-            environ={"PATH": f"{binary.parent}{os.pathsep}{os.environ.get('PATH', os.defpath)}"},
+            environ={"PATH": str(binary.parent)},
         )
     )
     assert found.version == _VERSION
@@ -383,10 +382,13 @@ def test_the_cli_sees_a_throwaway_home_the_stand_in_and_nothing_of_the_callers(
     assert seen["LANG"] == "C.UTF-8"
     assert "OPENAI_API_KEY" not in seen
     assert "a-key-the-cli-must-never-see" not in json.dumps(seen)
-    proxies = {seen[name] for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "https_proxy")}
+    names = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "https_proxy")
+    proxies = {seen[name.upper() if os.name == "nt" else name] for name in names}
     assert len(proxies) == 1, "every proxy variable points at the one stand-in"
     assert proxies.pop().startswith("http://127.0.0.1:")
-    assert seen["NO_PROXY"] == seen["no_proxy"] == "127.0.0.1,localhost"
+    assert seen["NO_PROXY"] == "127.0.0.1,localhost"
+    if os.name != "nt":
+        assert seen["no_proxy"] == seen["NO_PROXY"]
     assert not (tmp_path / "developer-home").exists()
 
     config = tomllib.loads((tree / "codex-home" / "config.toml").read_text(encoding="utf-8"))
@@ -481,6 +483,10 @@ def test_a_cli_that_outlives_its_time_is_stopped_and_not_run(tmp_path: Path) -> 
 
 def _running(pid: int) -> bool:
     """Whether a process is still running; one that was stopped and not yet reaped is not."""
+    if os.name == "nt":
+        from atif_platform.locks import pid_alive
+
+        return pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -502,7 +508,7 @@ def test_a_stopped_cli_takes_the_process_it_started_with_it(tmp_path: Path) -> N
         time.sleep(0.05)
     outlived = _running(pid)
     if outlived:
-        os.kill(pid, signal.SIGKILL)
+        os.kill(pid, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)
     assert not outlived, "the binary a launcher started outlived the launcher"
 
 
