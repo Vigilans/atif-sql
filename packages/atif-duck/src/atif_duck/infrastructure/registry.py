@@ -444,7 +444,7 @@ def _register_events_json(con: duckdb.DuckDBPyConnection, paths: Sequence[Path])
     con.execute(
         f"""
         CREATE OR REPLACE TEMP TABLE {_RAW_SESSION_EVENTS_JSON_TABLE} AS
-        SELECT parse_path(filename, 'system')[-2]
+        SELECT parse_path(filename, {sql_literal("both_slash" if os.name == "nt" else "system")})[-2]
                    AS session_id,
                {render(EVENT_COLUMNS)}
         FROM (
@@ -787,7 +787,7 @@ def register_raw(
                 CREATE OR REPLACE TEMP TABLE {_RAW_META_TABLE} AS
                 SELECT *,
                        filename AS meta_path,
-                       parse_path(filename, 'system')[-2]
+                       parse_path(filename, {sql_literal("both_slash" if os.name == "nt" else "system")})[-2]
                            AS session_id_path
                 FROM read_json(
                     ?,
@@ -888,7 +888,7 @@ def register_raw(
                 CREATE OR REPLACE TEMP TABLE {_RAW_TRAJECTORIES_JSON_TABLE} AS
                 SELECT *,
                        regexp_replace(filename, '\\.zst$', '') AS trajectory_path,
-                       parse_path(filename, 'system')[-2]
+                       parse_path(filename, {sql_literal("both_slash" if os.name == "nt" else "system")})[-2]
                            AS session_id_path
                 FROM read_json(
                     ?,
@@ -977,7 +977,7 @@ def register_raw(
                 SELECT * FROM (
                     SELECT *,
                            regexp_replace(filename, '\\.zst$', '') AS edges_path,
-                           parse_path(filename, 'system')[-2]
+                           parse_path(filename, {sql_literal("both_slash" if os.name == "nt" else "system")})[-2]
                                AS session_id_path
                     FROM read_json(
                         ?,
@@ -1003,7 +1003,7 @@ def register_raw(
                 SELECT * FROM (
                     SELECT *,
                            filename AS report_path,
-                           parse_path(filename, 'system')[-2]
+                           parse_path(filename, {sql_literal("both_slash" if os.name == "nt" else "system")})[-2]
                                AS session_id_path
                     FROM read_json(
                         ?,

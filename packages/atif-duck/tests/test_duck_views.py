@@ -720,3 +720,14 @@ def test_torn_session_dir_without_meta_is_invisible(corpus_root: Path) -> None:
         assert torn_rows[0] == 0
     skip_warnings = [w for w in warnings if "incomplete session dir" in w and torn_id in w]
     assert len(skip_warnings) == 1
+
+
+def test_register_accepts_relative_corpus_root(
+    corpus_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A relative corpus_root resolves session ids on Windows where DuckDB glob returns forward slashes."""
+    monkeypatch.chdir(corpus_root.parent)
+    connection = duckdb.connect(":memory:")
+    register(connection, Path(corpus_root.name))
+    session_rows = connection.execute("SELECT session_id FROM sessions ORDER BY 1").fetchall()
+    assert [row[0] for row in session_rows] == SESSION_IDS

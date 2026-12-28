@@ -176,6 +176,8 @@ def test_fork_evidence_is_kept_out_of_the_dialogue(tmp_path: Path) -> None:
 def test_claude_blocks_sidecars_history_and_windows_cwd(tmp_path: Path) -> None:
     cwd = r"C:\Work\项目\src"
     assert matches_cwd(cwd, ["c:/work/项目"])
+    assert matches_cwd("\\\\?\\" + cwd, ["c:/work/项目"])
+    assert matches_cwd(cwd, ["\\\\?\\C:\\Work\\项目"])
     assert not matches_cwd(cwd, ["c:/work/项"])
     path = _write(
         tmp_path / "projects/p/s.jsonl",

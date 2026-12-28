@@ -150,16 +150,27 @@ def prompt(raw: str, *, child: bool) -> Iterator[Prompt]:
         yield Prompt(text, author)
 
 
+def _strip_windows_extended_prefix(path: str) -> str:
+    """Drop Win32 verbatim prefixes before Windows drive checks."""
+    if path.startswith(("\\\\?\\UNC\\", "\\\\?\\unc\\")):
+        return "\\\\" + path[8:]
+    if path.startswith("\\\\?\\"):
+        return path[4:]
+    return path
+
+
 def matches_cwd(cwd: str | None, roots: Sequence[str]) -> bool:
     """Compare recorded paths in their own OS syntax, even when reading a mounted store."""
     if not roots:
         return True
     if not cwd:
         return False
+    norm_cwd = _strip_windows_extended_prefix(cwd)
     for root in roots:
-        if ntpath.splitdrive(root)[0]:
-            base = ntpath.normcase(ntpath.normpath(root)).rstrip("\\")
-            path = ntpath.normcase(ntpath.normpath(cwd))
+        norm_root = _strip_windows_extended_prefix(root)
+        if ntpath.splitdrive(norm_root)[0]:
+            base = ntpath.normcase(ntpath.normpath(norm_root)).rstrip("\\")
+            path = ntpath.normcase(ntpath.normpath(norm_cwd))
             if path == base or path.startswith(base + "\\"):
                 return True
         else:
